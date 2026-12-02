@@ -1149,7 +1149,7 @@ int fttStationNumber();   // defined in VehicleCamera_v5.ino
 
 static esp_err_t whoami_handler(httpd_req_t *req) {
   char json[96];
-  snprintf(json, sizeof(json), "{\"board\":\"camera\",\"station\":%d,\"fw\":\"5.0\"}",
+  snprintf(json, sizeof(json), "{\"board\":\"camera\",\"station\":%d,\"fw\":\"5.0\",\"camera_ok\":true}",
            fttStationNumber());
   httpd_resp_set_type(req, "application/json");
   httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");

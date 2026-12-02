@@ -1,0 +1,120 @@
+{
+  "format": 1,
+  "built": "2026-12-02 13:24",
+  "core": "esp32:esp32 3.3.12",
+  "git_commit": "339faf0",
+  "note": "Made by tools/build_firmware.py. Do not edit by hand.",
+  "programs": [
+    {
+      "id": "station-radio",
+      "title": "Station Radio",
+      "sketch": "StationRadio_v5",
+      "fw": "5.0",
+      "chip": "esp32",
+      "fqbn": "esp32:esp32:esp32",
+      "board_name": "ESP32 Dev Module",
+      "flash_args": "--flash-mode dio --flash-freq 80m --flash-size 4MB",
+      "source_sha256": "35e5ea1cdd7537d8ee66d4e72eff05c91b8558685ce67b67c9c3c9ff66e05448",
+      "files": [
+        {
+          "offset": "0x1000",
+          "path": "station-radio/bootloader.bin",
+          "size": 24992,
+          "sha256": "47bbbfca119fe87190f63a67af9d85adff6433bcf3812ec92a9b9c9416a53ad1"
+        },
+        {
+          "offset": "0x8000",
+          "path": "station-radio/partitions.bin",
+          "size": 3072,
+          "sha256": "148b959cbff1c38aa8e1d5c0ba9d612c54997b945e56a63f41223eef650653a1"
+        },
+        {
+          "offset": "0xe000",
+          "path": "station-radio/boot_app0.bin",
+          "size": 8192,
+          "sha256": "f94c5d786a7a8fab06ac5d10e33bf37711a6697636dc037559ea19cc410a17f0"
+        },
+        {
+          "offset": "0x10000",
+          "path": "station-radio/app.bin",
+          "size": 915792,
+          "sha256": "800164cc17189170a118867198c28992a3e363c401cd6f3a4737e3139b0517c0"
+        }
+      ]
+    },
+    {
+      "id": "vehicle-sensors",
+      "title": "Vehicle Sensors",
+      "sketch": "VehicleSensors_v5",
+      "fw": "5.0",
+      "chip": "esp32",
+      "fqbn": "esp32:esp32:esp32",
+      "board_name": "ESP32 Dev Module",
+      "flash_args": "--flash-mode dio --flash-freq 80m --flash-size 4MB",
+      "source_sha256": "bc2411ed22cd551ef9ceabf55c782dc0eb3a396878fca17e0d1c514f744a1044",
+      "files": [
+        {
+          "offset": "0x1000",
+          "path": "vehicle-sensors/bootloader.bin",
+          "size": 24992,
+          "sha256": "47bbbfca119fe87190f63a67af9d85adff6433bcf3812ec92a9b9c9416a53ad1"
+        },
+        {
+          "offset": "0x8000",
+          "path": "vehicle-sensors/partitions.bin",
+          "size": 3072,
+          "sha256": "148b959cbff1c38aa8e1d5c0ba9d612c54997b945e56a63f41223eef650653a1"
+        },
+        {
+          "offset": "0xe000",
+          "path": "vehicle-sensors/boot_app0.bin",
+          "size": 8192,
+          "sha256": "f94c5d786a7a8fab06ac5d10e33bf37711a6697636dc037559ea19cc410a17f0"
+        },
+        {
+          "offset": "0x10000",
+          "path": "vehicle-sensors/app.bin",
+          "size": 965504,
+          "sha256": "b18ba3b3a01dac577e8d60ab84f4192ceab0d6a7a189670bfb041abed68bf489"
+        }
+      ]
+    },
+    {
+      "id": "camera",
+      "title": "Camera",
+      "sketch": "VehicleCamera_v5",
+      "fw": "5.0",
+      "chip": "esp32",
+      "fqbn": "esp32:esp32:esp32wrover:PartitionScheme=huge_app",
+      "board_name": "ESP32 Wrover Module, Huge APP (3MB No OTA/1MB SPIFFS)",
+      "flash_args": "--flash-mode dio --flash-freq 80m --flash-size 4MB",
+      "source_sha256": "9f5d87839006fb04122f9f641e06df9a792df6528dc6535a34948b3f94884f86",
+      "files": [
+        {
+          "offset": "0x1000",
+          "path": "camera/bootloader.bin",
+          "size": 24992,
+          "sha256": "47bbbfca119fe87190f63a67af9d85adff6433bcf3812ec92a9b9c9416a53ad1"
+        },
+        {
+          "offset": "0x8000",
+          "path": "camera/partitions.bin",
+          "size": 3072,
+          "sha256": "aaae2888c5a6a348004b5b436f47abb25ae32e72d9003902955a998eda723edd"
+        },
+        {
+          "offset": "0xe000",
+          "path": "camera/boot_app0.bin",
+          "size": 8192,
+          "sha256": "f94c5d786a7a8fab06ac5d10e33bf37711a6697636dc037559ea19cc410a17f0"
+        },
+        {
+          "offset": "0x10000",
+          "path": "camera/app.bin",
+          "size": 1257280,
+          "sha256": "cd76a45306872870cef0f405d3c9901d89ff8461653060441e6e8fe65a17f78a"
+        }
+      ]
+    }
+  ]
+}

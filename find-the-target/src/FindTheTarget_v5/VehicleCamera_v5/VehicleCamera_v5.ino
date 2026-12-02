@@ -23,7 +23,7 @@
  *       3. Choose the station number, pick your WiFi, type its password,
  *          press Save. The camera restarts and joins your WiFi.
  *   (b) With the dashboard: plug the camera into the laptop's USB and use
- *       the "Set up a board" page.
+ *       its "Set up a board" button.
  *   (c) With Serial Monitor (115200 baud), type, pressing Enter after each:
  *          station 3
  *          wifiname Your Network Name
@@ -81,8 +81,19 @@ String  netPass[MAX_NETWORKS];
 int     netCount = 0;
 bool    setupMode = false;
 bool    cameraOk  = false;
+bool    fallbackServer = false;
+esp_err_t cameraError = ESP_OK;    // why the picture part failed, if it did   // camera failed: a tiny page still answers /whoami
 unsigned long setupStartedMs = 0;
 unsigned long lastStatusMs   = 0;
+
+// One way to set up the camera: picture-buffer size, how many buffers, and
+// where they live. startCamera() tries these in order until one works.
+struct CamTry { framesize_t size; int buffers; camera_fb_location_t where; const char *name; };
+const CamTry CAM_TRIES[] = {
+  { FRAMESIZE_SVGA, 2, CAMERA_FB_IN_PSRAM, "800x600, 2 buffers in PSRAM" },
+  { FRAMESIZE_VGA,  1, CAMERA_FB_IN_PSRAM, "640x480, 1 buffer in PSRAM" },
+  { FRAMESIZE_QVGA, 1, CAMERA_FB_IN_DRAM,  "320x240, 1 buffer in main memory" },
+};
 
 // Called by app_httpd.cpp's /whoami page.
 int fttStationNumber() { return station; }
@@ -140,13 +151,77 @@ void printHello() {
   else Serial.print(F("connecting"));
   Serial.print(F("\",\"ip\":\""));
   Serial.print(WiFi.status() == WL_CONNECTED ? WiFi.localIP().toString() : String(""));
-  Serial.print(F("\",\"networks\":")); Serial.print(netCount);
+  Serial.print(F("\",\"ssid\":\""));
+  // The WiFi it joined, so the dashboard can say "the laptop must be on
+  // this one too". Quotes and backslashes are dropped to keep the JSON valid.
+  if (WiFi.status() == WL_CONNECTED) {
+    String ssid = WiFi.SSID();
+    for (unsigned i = 0; i < ssid.length(); i++) {
+      char c = ssid[i];
+      if (c != '"' && c != '\\' && (uint8_t)c >= 0x20) Serial.print(c);
+    }
+  }
+  Serial.print(F("\",\"camera_ok\":")); Serial.print(cameraOk ? F("true") : F("false"));
+  Serial.print(F(",\"networks\":")); Serial.print(netCount);
   Serial.println(F("}"));
 }
 
 // ============================ Camera =================================
 bool startCamera() {
-  camera_config_t config;
+  // How much memory is there? PSRAM is the extra 4 MB chip on a WROVER
+  // board; the picture buffers live there.
+  Serial.printf("# Memory: PSRAM %s, %u KB total, %u KB free; main memory %u KB free\n",
+                psramFound() ? "found" : "NOT FOUND", (unsigned)(ESP.getPsramSize() / 1024),
+                (unsigned)(ESP.getFreePsram() / 1024), (unsigned)(ESP.getFreeHeap() / 1024));
+  if (!psramFound())
+    Serial.println(F("# PSRAM not found - check Tools > Board is \"ESP32 Wrover Module\""));
+
+  esp_err_t err = ESP_FAIL;
+  for (const CamTry &t : CAM_TRIES) {
+    if (t.where == CAMERA_FB_IN_PSRAM && !psramFound()) continue;
+    err = initCamera(t);
+    if (err == ESP_OK) {
+      Serial.printf("# Camera started (%s)\n", t.name);
+      break;
+    }
+    esp_camera_deinit();                  // let go of anything half set up, then try smaller
+    // "Not found" style errors mean nobody answered on the camera's wires:
+    // that is the cable or the sensor, and smaller buffers will not help.
+    if (err == ESP_ERR_NOT_FOUND || err == ESP_ERR_NOT_SUPPORTED || (err >= 0x20000 && err < 0x30000)) break;
+    Serial.printf("# Camera did not start with %s (0x%x); trying smaller...\n", t.name, err);
+  }
+  if (err != ESP_OK) {
+    Serial.printf("# CAMERA FAILED (0x%x).\n", err);
+    if (err == ESP_ERR_NOT_FOUND || err == ESP_ERR_NOT_SUPPORTED || (err >= 0x20000 && err < 0x30000)) {
+      Serial.println(F("#   The camera chip did not answer: check the ribbon cable is pushed in"));
+      Serial.println(F("#   and the latch is closed, then press reset."));
+    } else {
+      Serial.println(F("#   Not enough memory for the picture. Check Tools > Board is"));
+      Serial.println(F("#   \"ESP32 Wrover Module\" with PSRAM, then upload again."));
+    }
+    cameraError = err;
+    return false;
+  }
+  sensor_t *s = esp_camera_sensor_get();
+  if (s->id.PID == OV3660_PID) {
+    s->set_vflip(s, 1);
+    s->set_brightness(s, 1);
+    s->set_saturation(s, -2);
+  }
+  // QVGA (320x240) keeps several streams on one small router smooth.
+  s->set_framesize(s, FRAMESIZE_QVGA);
+#if defined(LED_GPIO_NUM)
+  setupLedFlash(LED_GPIO_NUM);
+#endif
+  Serial.println(F("# Camera: OK"));
+  return true;
+}
+
+esp_err_t initCamera(const CamTry &t) {
+  // "= {}" sets every field to zero first. Without it, any field this code
+  // does not mention starts as leftover memory, which can make the driver
+  // ask for impossible buffer sizes.
+  camera_config_t config = {};
   config.ledc_channel = LEDC_CHANNEL_0;
   config.ledc_timer = LEDC_TIMER_0;
   config.pin_d0 = Y2_GPIO_NUM;
@@ -166,40 +241,16 @@ bool startCamera() {
   config.pin_pwdn = PWDN_GPIO_NUM;
   config.pin_reset = RESET_GPIO_NUM;
   config.xclk_freq_hz = 20000000;
-  config.frame_size = FRAMESIZE_UXGA;
   config.pixel_format = PIXFORMAT_JPEG;
-  config.grab_mode = CAMERA_GRAB_WHEN_EMPTY;
-  config.fb_location = CAMERA_FB_IN_PSRAM;
-  config.jpeg_quality = 12;
-  config.fb_count = 1;
-  if (psramFound()) {
-    config.jpeg_quality = 10;
-    config.fb_count = 2;
-    config.grab_mode = CAMERA_GRAB_LATEST;
-  } else {
-    Serial.println(F("# PSRAM not found - check Tools > Board is \"ESP32 Wrover Module\""));
-    config.frame_size = FRAMESIZE_SVGA;
-    config.fb_location = CAMERA_FB_IN_DRAM;
-  }
-  esp_err_t err = esp_camera_init(&config);
-  if (err != ESP_OK) {
-    Serial.printf("# CAMERA FAILED (0x%x). Check the ribbon cable is pushed in\n", err);
-    Serial.println(F("#   and the latch is closed, then press reset."));
-    return false;
-  }
-  sensor_t *s = esp_camera_sensor_get();
-  if (s->id.PID == OV3660_PID) {
-    s->set_vflip(s, 1);
-    s->set_brightness(s, 1);
-    s->set_saturation(s, -2);
-  }
-  // QVGA (320x240) keeps several streams on one small router smooth.
-  s->set_framesize(s, FRAMESIZE_QVGA);
-#if defined(LED_GPIO_NUM)
-  setupLedFlash(LED_GPIO_NUM);
-#endif
-  Serial.println(F("# Camera: OK"));
-  return true;
+  // The biggest picture size the buffers can hold. The stream starts at
+  // 320x240 anyway; this only limits how high the camera's own settings
+  // page can raise it.
+  config.frame_size = t.size;
+  config.fb_count = t.buffers;
+  config.fb_location = t.where;
+  config.grab_mode = t.buffers > 1 ? CAMERA_GRAB_LATEST : CAMERA_GRAB_WHEN_EMPTY;
+  config.jpeg_quality = 12;                // lower number = better picture, bigger frames
+  return esp_camera_init(&config);
 }
 
 // ========================= Setup hotspot =============================
@@ -326,6 +377,28 @@ void announceReady() {
   printHello();
 }
 
+// If the image sensor failed, the stock camera server is not started (it
+// would crash without a sensor). This small page answers instead, so the
+// dashboard can find the camera and tell the team to check the ribbon
+// cable, rather than reporting "no camera found" and sending them to
+// look at the WiFi.
+void startFallbackServer() {
+  setupServer.on("/whoami", HTTP_GET, []() {
+    setupServer.sendHeader("Access-Control-Allow-Origin", "*");
+    setupServer.send(200, "application/json",
+      "{\"board\":\"camera\",\"station\":" + String(station) + ",\"fw\":\"5.0\",\"camera_ok\":false}");
+  });
+  setupServer.onNotFound([]() {
+    char msg[200];
+    snprintf(msg, sizeof(msg),
+      "The camera's picture part did not start (error 0x%x). Plug the camera into a laptop "
+      "and open the Serial Monitor at 115200 baud: it says why.", (unsigned)cameraError);
+    setupServer.send(200, "text/plain", msg);
+  });
+  setupServer.begin();
+  fallbackServer = true;
+}
+
 // ========================= Serial commands ===========================
 String pendingName, pendingPass;
 
@@ -401,6 +474,7 @@ void setup() {
   }
   if (connectWifi()) {
     if (cameraOk) startCameraServer();   // port 80 (settings + /whoami) and 81 (stream)
+    else startFallbackServer();          // no picture, but the dashboard can still find it and say why
     announceReady();
   } else {
     startSetupMode();
@@ -423,6 +497,8 @@ void loop() {
     delay(2);
     return;
   }
+
+  if (fallbackServer) setupServer.handleClient();
 
   if (WiFi.status() != WL_CONNECTED) {
     Serial.println(F("# WiFi dropped - reconnecting..."));
