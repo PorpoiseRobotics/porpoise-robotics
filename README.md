@@ -97,13 +97,15 @@ Details and the safe way to handle configuration are in
 
 ## Status
 
-`ground-vehicle/` holds the team's existing Pathfinder and Find the Target code, moved in from a
-OneDrive export, now with a two-way PorpoiseNet mesh option alongside the original telemetry link.
+`ground-vehicle/` holds the Pathfinder programs, from the beginner programs up to Op Program 14
+(the gripper version), and the courses that teach them. `find-the-target/` holds the mission
+activity, now at version 5 on the PorpoiseNet radio network.
 `homeland-security-camera/` has its radio layer and nothing above it — and its privacy questions
 are still unanswered, which blocks any actual deployment. `submersible-vehicle/` is still
 structure and documentation only. Sections marked **TBD** are waiting on the team.
 
 ## License
 
-Not yet chosen — see [LICENSE](LICENSE). The organization needs to decide this before the
-repository is published publicly.
+Not yet chosen — see [LICENSE](LICENSE). The repository is already public, so the organization
+should decide this soon: until it does, people can read the code but have no permission to reuse
+it.

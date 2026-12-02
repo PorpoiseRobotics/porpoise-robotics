@@ -183,7 +183,7 @@
 // CHANGE THIS for every vehicle. Run pathfinder_find_controller to get this
 // line, then paste it over this one. See "BEFORE YOU UPLOAD" at the top.
 // All zeros means "not filled in yet": the vehicle blinks red and waits.
-const uint8_t MY_CONTROLLER[6] = { 0x98, 0xB6, 0x2E, 0x40, 0x39, 0xA6 };
+const uint8_t MY_CONTROLLER[6] = { 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
 
 // --- Motors ---
 

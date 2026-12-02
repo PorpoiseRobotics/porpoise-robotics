@@ -162,8 +162,10 @@ Document the choice and the reasoning in `docs/` once made.
 
 ## Getting started
 
-Nothing to run yet. Once code exists, this section should get a new contributor from a fresh
-clone to a working setup in under fifteen minutes.
+Pick a program from [Which program to open](#which-program-to-open) above. The header comment
+at the top of each program lists the board package and libraries to install in the Arduino IDE,
+and anything to set before uploading, such as the controller's address. For a first-time setup,
+the first lesson of each beginner course walks through installing everything.
 
 ## Safety
 
