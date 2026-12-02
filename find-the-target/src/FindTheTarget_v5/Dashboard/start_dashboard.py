@@ -1087,35 +1087,65 @@ def local_ipv4_addresses():
             and not ip.startswith(("127.", "169.254."))]
 
 
+# Talk to cameras directly, never through a proxy: a school or VPN proxy
+# cannot reach a camera on the field router and would hide it.
+_DIRECT = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
 def ask_whoami(host, timeout=0.6):
     try:
-        with urllib.request.urlopen(f"http://{host}/whoami", timeout=timeout) as r:
+        with _DIRECT.open(f"http://{host}/whoami", timeout=timeout) as r:
             info = json.loads(r.read(200).decode("utf-8", errors="replace"))
             return info if info.get("board") == "camera" else None
     except Exception:
         return None
 
 
-def find_camera(station):
-    """Return the IP of the camera for this station, or None. Tries the
-    camera's name first, then asks every address on this laptop's
-    network (about 2 seconds)."""
-    try:
-        ip = socket.gethostbyname(f"ftt-camera-{station}.local")
-        info = ask_whoami(ip, 1.0)
-        if info and int(info.get("station", 0)) == station:
-            return ip
+def find_camera(station, ask=None, my_addresses=None):
+    """Look for the camera for this station. Returns (ip or None, report).
+
+    Asks every address on this laptop's network(s) "/whoami" (about 2
+    seconds). The report says which networks were searched and every
+    camera that answered, whatever its station number, so the dashboard
+    can explain a miss ("found a camera, but it is set to station 2")
+    instead of just saying "not found"."""
+    ask = ask or ask_whoami
+    report = {"networks": [], "asked": 0, "cameras": [], "time": time.strftime("%H:%M:%S")}
+    hosts = []
+    for ip in (my_addresses if my_addresses is not None else local_ipv4_addresses()):
+        net = ipaddress.ip_network(f"{ip}/24", strict=False)
+        report["networks"].append(str(net))
+        hosts += [str(h) for h in net.hosts() if str(h) != ip]
+    try:                                  # the camera's own name, if this laptop can resolve it
+        named = socket.gethostbyname(f"ftt-camera-{station}.local")
+        if named not in hosts:
+            hosts.insert(0, named)
     except OSError:
         pass
-    hosts = []
-    for ip in local_ipv4_addresses():
-        net = ipaddress.ip_network(f"{ip}/24", strict=False)
-        hosts += [str(h) for h in net.hosts() if str(h) != ip]
+    report["asked"] = len(hosts)
+    found = None
     with concurrent.futures.ThreadPoolExecutor(max_workers=64) as pool:
-        for host, info in zip(hosts, pool.map(ask_whoami, hosts)):
-            if info and int(info.get("station", 0)) == station:
-                return host
-    return None
+        for host, info in zip(hosts, pool.map(ask, hosts)):
+            if not info:
+                continue
+            st = int(info.get("station", 0) or 0)
+            report["cameras"].append({"ip": host, "station": st,
+                                      "camera_ok": bool(info.get("camera_ok", True))})
+            if st == station and found is None:
+                found = host
+    return found, report
+
+
+def camera_url(text):
+    """What a grown-up typed in Setup -> a stream address. Accepts just
+    "192.168.8.20", "192.168.8.20:81" or the full http://.../stream."""
+    text = text.strip()
+    if not text or text.startswith(("http://", "https://")):
+        return text
+    host = text.split("/")[0]
+    if ":" not in host:
+        host += ":81"
+    return f"http://{host}/stream"
 
 
 def laptop_wifi_name():
@@ -1150,7 +1180,7 @@ def camera_worker(hub):
             with hub.lock:
                 hub.camera.update(laptop_wifi=laptop_wifi_name(),
                                   camera_wifi=(cam_board or {}).get("ssid", "") or hub.camera.get("camera_wifi", ""))
-            manual = hub.settings.get("camera_url", "").strip()
+            manual = camera_url(hub.settings.get("camera_url", ""))
             if manual:
                 with hub.lock:
                     hub.camera.update(url=manual, found_by="typed in Setup", searching=False)
@@ -1158,17 +1188,28 @@ def camera_worker(hub):
                 ip = hub.camera.get("ip")
                 if not ip and cam_board and cam_board.get("ip"):
                     ip = cam_board["ip"]          # it told us over USB
-                if not (ip and ask_whoami(ip, 1.5)):
+                info = ask_whoami(ip, 1.5) if ip else None
+                if info and int(info.get("station", 0) or 0) == hub.station:
+                    with hub.lock:                # still there: is its picture part working?
+                        hub.camera.update(camera_ok=bool(info.get("camera_ok", True)))
+                else:
                     with hub.lock:
                         hub.camera.update(searching=True)
                     hub.publish("camera", dict(hub.camera))
-                    ip = find_camera(hub.station)
+                    ip, report = find_camera(hub.station)
+                    mine = next((c for c in report["cameras"] if c["ip"] == ip), None)
+                    ok = bool(mine["camera_ok"]) if mine else True
                     with hub.lock:
-                        hub.camera.update(searching=False, ip=ip or "",
-                                          url=f"http://{ip}:81/stream" if ip else "",
+                        hub.camera.update(searching=False, ip=ip or "", report=report, camera_ok=ok,
+                                          url=f"http://{ip}:81/stream" if ip and ok else "",
                                           found_by="found on the WiFi" if ip else "")
                     if ip:
                         hub.note(f"Found the camera for station {hub.station} at {ip}")
+                    else:
+                        others = ", ".join(f"{c['ip']} (station {c['station']})" for c in report["cameras"])
+                        hub.note(f"Camera search: asked {report['asked']} addresses on "
+                                 f"{', '.join(report['networks']) or 'no network'}; "
+                                 + (f"cameras that answered: {others}" if others else "no camera answered"))
             hub.publish("camera", dict(hub.camera))
         except Exception as e:
             hub.note(f"Camera search problem: {e}")

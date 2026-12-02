@@ -588,5 +588,51 @@ class PracticeModeServer(unittest.TestCase):
         self.assertNotIn("https://", page.split("<script>")[0].replace("https://www.python.org", ""))
 
 
+class CameraSearch(unittest.TestCase):
+    """The camera search must explain a miss, not just say "not found"."""
+
+    def fake_net(self, cameras):
+        # cameras: {"192.168.8.20": {"station": 1, ...}}
+        def ask(host, timeout=0.6):
+            info = cameras.get(host)
+            return dict(board="camera", **info) if info else None
+        return ask
+
+    def test_finds_this_stations_camera(self):
+        ip, report = sd.find_camera(1, self.fake_net({"192.168.8.20": {"station": 1}}), ["192.168.8.5"])
+        self.assertEqual(ip, "192.168.8.20")
+        self.assertEqual(report["networks"], ["192.168.8.0/24"])
+        self.assertEqual(report["asked"], 253)            # every address except the laptop's own
+
+    def test_reports_a_camera_with_another_station_number(self):
+        ip, report = sd.find_camera(1, self.fake_net({"192.168.8.30": {"station": 2}}), ["192.168.8.5"])
+        self.assertIsNone(ip)
+        self.assertEqual(report["cameras"], [{"ip": "192.168.8.30", "station": 2, "camera_ok": True}])
+
+    def test_reports_a_camera_whose_picture_part_failed(self):
+        ip, report = sd.find_camera(1, self.fake_net({"192.168.8.20": {"station": 1, "camera_ok": False}}),
+                                    ["192.168.8.5"])
+        self.assertEqual(ip, "192.168.8.20")
+        self.assertFalse(report["cameras"][0]["camera_ok"])
+
+    def test_no_network_is_reported_as_such(self):
+        ip, report = sd.find_camera(1, self.fake_net({}), [])
+        self.assertIsNone(ip)
+        self.assertEqual(report["networks"], [])
+
+    def test_typed_camera_address(self):
+        self.assertEqual(sd.camera_url("192.168.8.20"), "http://192.168.8.20:81/stream")
+        self.assertEqual(sd.camera_url(" 192.168.8.20:81 "), "http://192.168.8.20:81/stream")
+        self.assertEqual(sd.camera_url("http://cam/stream"), "http://cam/stream")
+        self.assertEqual(sd.camera_url(""), "")
+
+
+class PositionOnThePage(unittest.TestCase):
+    def test_dashboard_shows_latitude_and_longitude(self):
+        page = (Path(__file__).resolve().parent / "dashboard.html").read_text(encoding="utf-8")
+        self.assertIn('id="nPos"', page)
+        self.assertIn("v.lat.toFixed(6)", page)
+
+
 if __name__ == "__main__":
     unittest.main()

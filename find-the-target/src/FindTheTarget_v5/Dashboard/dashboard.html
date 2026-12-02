@@ -50,6 +50,8 @@ main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:14px;
 .num .lbl{font-size:14px;color:var(--soft);font-weight:600}
 .num .val{font-size:28px;font-weight:800;white-space:nowrap}
 .num .val small{font-size:15px;font-weight:600;color:var(--soft)}
+.num.wide{grid-column:1 / -1;cursor:pointer}
+.num.wide .val{font-size:24px;font-family:Consolas,monospace}
 .num.good{border-color:var(--good)}.num.warn{border-color:var(--warn)}.num.bad{border-color:var(--bad)}
 #fieldSvg{width:100%;display:block;border-radius:12px;touch-action:manipulation}
 .tools{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;align-items:center}
@@ -142,6 +144,7 @@ label.check input{width:22px;height:22px}
       <div class="num" id="nDx"><div class="lbl">To target: left/right</div><div class="val">--</div></div>
       <div class="num" id="nDy"><div class="lbl">To target: up/down</div><div class="val">--</div></div>
       <div class="num" id="nPress"><div class="lbl">Air pressure</div><div class="val">--</div></div>
+      <div class="num wide" id="nPos" title="Click to copy"><div class="lbl">GPS position (latitude, longitude) · click to copy</div><div class="val">--</div></div>
     </div>
   </section>
 
@@ -459,6 +462,9 @@ function showTelemetry(v){
   setNum("nSats", `${v.sats}<small>${v.gps_fix ? " ✔" : " (no fix yet)"}</small>`, v.gps_fix ? "good" : "warn");
   setNum("nTemp", v.bmp_ok ? `${v.temp_f.toFixed(0)}<small> °F</small>` : "--", "");
   setNum("nPress", v.bmp_ok ? `${v.pressure_atm.toFixed(3)}<small> atm</small>` : "--", "");
+  // Where the vehicle is right now. 6 decimal places is about 10 cm.
+  if (v.gps_fix) setNum("nPos", `${v.lat.toFixed(6)}, ${v.lon.toFixed(6)}`, "wide good");
+  else setNum("nPos", "--<small> waiting for a GPS fix (go outside)</small>", "wide warn");
   if (v.rssi == null) setNum("nSignal", "via relay", "warn");
   else { const bars = v.rssi > -60 ? 4 : v.rssi > -70 ? 3 : v.rssi > -80 ? 2 : 1;
          setNum("nSignal", `${"▮".repeat(bars)}${"▯".repeat(4-bars)}<small> ${v.rssi} dBm</small>`, bars > 2 ? "good" : bars > 1 ? "warn" : "bad"); }
@@ -510,9 +516,26 @@ function showStatus(st){
   $("setupStation").innerHTML = station ? `This laptop is <b>Station ${station}</b>. Its vehicle is node ${10+station}.` : "No station number yet.";
 }
 let camUrl = "";
+$("nPos").addEventListener("click", async ()=>{
+  const text = $("nPos").querySelector(".val").textContent;
+  if (!/^-?\d/.test(text)) return;
+  try { await navigator.clipboard.writeText(text); } catch(e) {}
+  $("nPos").querySelector(".lbl").textContent = "GPS position · copied ✔";
+  setTimeout(()=>{ $("nPos").querySelector(".lbl").textContent = "GPS position (latitude, longitude) · click to copy"; }, 1500);
+});
+// What the last camera search did, in words, for the Setup drawer.
+function searchReport(cam){
+  const r = cam.report;
+  if (!r) return "";
+  const nets = r.networks.length ? r.networks.join(", ") : "no network (is this laptop on WiFi?)";
+  const cams = r.cameras.length
+    ? r.cameras.map(c => `${esc(c.ip)} = station ${c.station}${c.camera_ok ? "" : " (picture part not working)"}`).join("; ")
+    : "none";
+  return `<br><small>Last search ${esc(r.time)}: asked ${r.asked} addresses on ${esc(nets)}. Cameras that answered: ${cams}.</small>`;
+}
 function showCamera(cam){
   const img = $("camImg"), msg = $("camMsg");
-  $("setupCam").textContent = cam.url ? `Using ${cam.url} (${cam.found_by || ""})` : (cam.searching ? "Searching the WiFi network…" : "Not found yet.");
+  $("setupCam").innerHTML = (cam.url ? `Using ${esc(cam.url)} (${esc(cam.found_by || "")})` : (cam.searching ? "Searching the WiFi network…" : "Not found yet.")) + searchReport(cam);
   if (cam.url && cam.url !== camUrl){
     camUrl = cam.url; img.src = cam.url;
     img.classList.remove("hidden"); msg.classList.add("hidden");
@@ -527,6 +550,12 @@ function showCamera(cam){
 // different WiFi networks, so they cannot see each other at all.
 function wifiHint(cam){
   const lap = cam.laptop_wifi ? esc(cam.laptop_wifi) : "", camw = cam.camera_wifi ? esc(cam.camera_wifi) : "";
+  if (cam.ip && cam.camera_ok === false)
+    return `📷 Found your camera, but its picture part is not working.<br><small>Switch the camera off, check the flat ribbon cable is pushed all the way in and its latch is closed, then switch it on again.</small>`;
+  const others = ((cam.report || {}).cameras || []).filter(c => c.station !== station);
+  if (others.length)
+    return `📷 Found a camera set to <b>station ${others.map(c=>c.station).join(", ")}</b>, but this is station ${station}.<br>` +
+           `<small>If it is yours, plug it into this laptop and press 🔧 Set up a board to change its number.</small>`;
   if (lap && camw && lap !== camw)
     return `📶 This laptop is on the WiFi <b>${lap}</b>, but the camera is on <b>${camw}</b>.<br>` +
            `Click the WiFi symbol at the bottom right of the screen and join <b>${camw}</b>.`;

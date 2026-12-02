@@ -81,6 +81,7 @@ String  netPass[MAX_NETWORKS];
 int     netCount = 0;
 bool    setupMode = false;
 bool    cameraOk  = false;
+bool    fallbackServer = false;   // camera failed: a tiny page still answers /whoami
 unsigned long setupStartedMs = 0;
 unsigned long lastStatusMs   = 0;
 
@@ -150,7 +151,8 @@ void printHello() {
       if (c != '"' && c != '\\' && (uint8_t)c >= 0x20) Serial.print(c);
     }
   }
-  Serial.print(F("\",\"networks\":")); Serial.print(netCount);
+  Serial.print(F("\",\"camera_ok\":")); Serial.print(cameraOk ? F("true") : F("false"));
+  Serial.print(F(",\"networks\":")); Serial.print(netCount);
   Serial.println(F("}"));
 }
 
@@ -336,6 +338,25 @@ void announceReady() {
   printHello();
 }
 
+// If the image sensor failed, the stock camera server is not started (it
+// would crash without a sensor). This small page answers instead, so the
+// dashboard can find the camera and tell the team to check the ribbon
+// cable, rather than reporting "no camera found" and sending them to
+// look at the WiFi.
+void startFallbackServer() {
+  setupServer.on("/whoami", HTTP_GET, []() {
+    setupServer.sendHeader("Access-Control-Allow-Origin", "*");
+    setupServer.send(200, "application/json",
+      "{\"board\":\"camera\",\"station\":" + String(station) + ",\"fw\":\"5.0\",\"camera_ok\":false}");
+  });
+  setupServer.onNotFound([]() {
+    setupServer.send(200, "text/plain",
+      "The camera's picture part did not start. Check the ribbon cable and its latch, then switch it off and on.");
+  });
+  setupServer.begin();
+  fallbackServer = true;
+}
+
 // ========================= Serial commands ===========================
 String pendingName, pendingPass;
 
@@ -411,6 +432,7 @@ void setup() {
   }
   if (connectWifi()) {
     if (cameraOk) startCameraServer();   // port 80 (settings + /whoami) and 81 (stream)
+    else startFallbackServer();          // no picture, but the dashboard can still find it and say why
     announceReady();
   } else {
     startSetupMode();
@@ -433,6 +455,8 @@ void loop() {
     delay(2);
     return;
   }
+
+  if (fallbackServer) setupServer.handleClient();
 
   if (WiFi.status() != WL_CONNECTED) {
     Serial.println(F("# WiFi dropped - reconnecting..."));

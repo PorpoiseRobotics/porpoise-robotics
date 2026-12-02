@@ -222,6 +222,7 @@ each one means.
 | Chat says **✖ not delivered** | The other station's radio did not answer. Is that station's dashboard running and its radio plugged in? |
 | Marks from another station never appear | Both stations' dashboards must be running. Marks are re-sent every 30 seconds. |
 | `Start Dashboard.bat` says Python is not installed | Step 2a. Tick "Add python.exe to PATH" in the installer. |
+| Camera not found, though the laptop and camera are on the same WiFi | Open ⚙ Setup → Camera. It says which network the dashboard searched and which cameras answered. A camera with another station number shows up there; change its number with 🔧 Set up a board. If no camera answers at all, the router may keep WiFi devices apart ("AP isolation" or "client isolation"; turn it off in the router's settings), or a VPN on the laptop may be blocking it. You can also type the camera's address (shown in its Serial Monitor, e.g. `192.168.8.20`) into ⚙ Setup → Camera. |
 | The camera's setup network (`FTT-Camera-…-Setup`) never appears | That is normal once the camera has WiFi it can join: it only makes the setup network when it has no WiFi saved, or cannot join any for 30 seconds. To change its WiFi, use 🔧 Set up a board (top of the dashboard), or type `setup` in the Serial Monitor. |
 | A board is in a strange state | Unplug it and plug it back in. Every board is safe to restart at any time. |
 | Install says **"The installer tool (esptool) is missing"** | Connect the laptop to the internet and start the dashboard with `Start Dashboard.bat`, which installs it. |
