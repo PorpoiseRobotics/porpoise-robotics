@@ -43,6 +43,7 @@ ground-vehicle/
 │   ├── pathfinder_find_controller/   setup tool: reads a controller's Bluetooth address
 │   ├── Pathfinder_Op_Program12/      advanced program, split into tabs (the advanced course teaches this one)
 │   ├── Pathfinder_Op_Program13/      Op 12 plus police lights and a hard-coded controller, in one file
+│   ├── Pathfinder_Op_Program14/      Op 13 with one gripper servo instead of four servos
 │   ├── lessons/                      small follow-along sketches for the courses
 │   ├── projects/                     worked "take it further" projects, for instructors
 │   └── legacy/                       superseded programs, kept for reference
@@ -64,10 +65,54 @@ once it has real files in it.
 | Setting up a Switch controller for a vehicle | `pathfinder_find_controller`, once |
 | Experienced, and want current sensing, a self-test, and four servos | `Pathfinder_Op_Program12` |
 | As above, plus police lights, with the controller's address written into the program instead of a pairing mode, all in one file | `Pathfinder_Op_Program13` |
+| As above, on a vehicle with a gripper (one servo that grabs and carries objects) | `Pathfinder_Op_Program14` |
 
 The two beginner programs are deliberately near-identical, so a student who has read one can read
 the other. Everything in [`src/legacy/`](src/legacy/) has been replaced — see the README there
 before building any of it.
+
+### Op Program 14: driving a gripper
+
+Op 14 is Op 13 with one change: instead of four servos it drives one, a gripper, plugged into
+Op 13's servo 1 output (GPIO 25). Op 13's other three servo pins (GPIO 26, 27 and 14) are unused.
+Driving, the lights, the police lights, the buttons, the console and the current sensor all work
+exactly as in Op 13. It needs the same board package, library and `MY_CONTROLLER` setup as Op 13.
+
+| Control | What the gripper does |
+|---|---|
+| Right stick **down** | Opens. A small push opens slowly, a full push quickly. |
+| Right stick **up** | Closes, the same way. |
+| Right stick let go | Stays exactly where it is, holding whatever it has. |
+| Right shoulder button (R1 / RB / R) | Glides fully open, to drop an object. Moving the stick stops it. |
+
+It is built for picking things up and carrying them:
+
+- **Fine control.** Speed follows the square of how far the stick is pushed, so small pushes are
+  very gentle.
+- **Holds still.** Inside the stick's deadzone it does not move, and the servo is only sent a new
+  position when the position really changes.
+- **Never strains its end stops.** It cannot be moved past the open and closed limits you set.
+- **Gentle grip.** It moves more slowly than the servo can, and when you let go after closing it
+  eases back open by a few degrees, so the servo is not left pushing against the object at full
+  strength. Close until the jaws touch, then let go.
+- The Serial Monitor prints where it stopped, e.g. `Gripper: 35% open (1620 us)`.
+- If the controller disconnects, the gripper holds on, so it does not drop what it is carrying.
+
+**Set the limits before you use it.** The starting limits only use the middle of the servo's range,
+so they are safe but may not open or close the gripper all the way. With the gripper empty and the
+vehicle on a stand:
+
+1. Upload Op 14 and open the Serial Monitor at 115200 baud.
+2. Type `gripper 1500` to move it to the middle, then step toward one end 20 or 50 at a time
+   (`gripper 1400`, `gripper 1300`...). Stop when the jaws are fully open, or as soon as the servo
+   buzzes or hits a stop, and back off by about 30. That is the open limit.
+3. Do the same toward the other end for the closed limit: the jaws just meeting, with no buzz.
+4. Put the two numbers in `GRIPPER_OPEN_US` and `GRIPPER_CLOSED_US` in the SETTINGS section and
+   upload again. If the stick opens and closes the wrong way round, swap them.
+
+`gripper` on its own shows the limits and where the gripper is now. Top speed, the speed curve and
+the gentle-grip ease-off are constants beside the limits in SETTINGS, each with a comment saying
+what it does. The gripper's deadzone is `rs_y_dz`, set with the `dynamics` command as in Op 13.
 
 Each program's own header comment lists the board package and libraries it needs. The board
 packages are **mutually exclusive** in the Arduino IDE, so check before switching between
@@ -117,8 +162,10 @@ Document the choice and the reasoning in `docs/` once made.
 
 ## Getting started
 
-Nothing to run yet. Once code exists, this section should get a new contributor from a fresh
-clone to a working setup in under fifteen minutes.
+Pick a program from [Which program to open](#which-program-to-open) above. The header comment
+at the top of each program lists the board package and libraries to install in the Arduino IDE,
+and anything to set before uploading, such as the controller's address. For a first-time setup,
+the first lesson of each beginner course walks through installing everything.
 
 ## Safety
 
