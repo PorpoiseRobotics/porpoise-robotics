@@ -1,8 +1,8 @@
 {
   "format": 1,
-  "built": "2026-12-02 12:51",
+  "built": "2026-12-02 13:24",
   "core": "esp32:esp32 3.3.12",
-  "git_commit": "698f25d",
+  "git_commit": "339faf0",
   "note": "Made by tools/build_firmware.py. Do not edit by hand.",
   "programs": [
     {
@@ -88,7 +88,7 @@
       "fqbn": "esp32:esp32:esp32wrover:PartitionScheme=huge_app",
       "board_name": "ESP32 Wrover Module, Huge APP (3MB No OTA/1MB SPIFFS)",
       "flash_args": "--flash-mode dio --flash-freq 80m --flash-size 4MB",
-      "source_sha256": "d5ea894cb6086951cbc3d677469d7f0576356b8b9b15b593a1a68a9e0721ad5d",
+      "source_sha256": "9f5d87839006fb04122f9f641e06df9a792df6528dc6535a34948b3f94884f86",
       "files": [
         {
           "offset": "0x1000",
@@ -111,8 +111,8 @@
         {
           "offset": "0x10000",
           "path": "camera/app.bin",
-          "size": 1256320,
-          "sha256": "1fd404f13e57f287c1200f09d2059ec90d3d9084dbf6f279edbee0ac258bbad8"
+          "size": 1257280,
+          "sha256": "cd76a45306872870cef0f405d3c9901d89ff8461653060441e6e8fe65a17f78a"
         }
       ]
     }

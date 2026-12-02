@@ -551,7 +551,7 @@ function showCamera(cam){
 function wifiHint(cam){
   const lap = cam.laptop_wifi ? esc(cam.laptop_wifi) : "", camw = cam.camera_wifi ? esc(cam.camera_wifi) : "";
   if (cam.ip && cam.camera_ok === false)
-    return `📷 Found your camera, but its picture part is not working.<br><small>Switch the camera off, check the flat ribbon cable is pushed all the way in and its latch is closed, then switch it on again.</small>`;
+    return `📷 Found your camera, but its picture part is not working.<br><small>Plug the camera into this laptop and press 🔧 Set up a board → Install a program on a board → Camera. If that does not fix it, check the flat ribbon cable is pushed all the way in and its latch is closed.</small>`;
   const others = ((cam.report || {}).cameras || []).filter(c => c.station !== station);
   if (others.length)
     return `📷 Found a camera set to <b>station ${others.map(c=>c.station).join(", ")}</b>, but this is station ${station}.<br>` +
