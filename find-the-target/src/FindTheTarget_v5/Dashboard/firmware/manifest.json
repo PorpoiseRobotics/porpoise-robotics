@@ -1,8 +1,8 @@
 {
   "format": 1,
-  "built": "2026-11-23 06:42",
+  "built": "2026-12-02 12:51",
   "core": "esp32:esp32 3.3.12",
-  "git_commit": "746a900",
+  "git_commit": "698f25d",
   "note": "Made by tools/build_firmware.py. Do not edit by hand.",
   "programs": [
     {
@@ -38,7 +38,7 @@
           "offset": "0x10000",
           "path": "station-radio/app.bin",
           "size": 915792,
-          "sha256": "47cc7c1e6c4c1b7e5427fc531cdb38fc58d5f4e3803c268e9d75fece6cadbc8e"
+          "sha256": "800164cc17189170a118867198c28992a3e363c401cd6f3a4737e3139b0517c0"
         }
       ]
     },
@@ -51,7 +51,7 @@
       "fqbn": "esp32:esp32:esp32",
       "board_name": "ESP32 Dev Module",
       "flash_args": "--flash-mode dio --flash-freq 80m --flash-size 4MB",
-      "source_sha256": "5d5eb13ce991827ad46241b2ca22dc889041094ec6cd6cde1be7082a53c7cf6d",
+      "source_sha256": "bc2411ed22cd551ef9ceabf55c782dc0eb3a396878fca17e0d1c514f744a1044",
       "files": [
         {
           "offset": "0x1000",
@@ -75,7 +75,7 @@
           "offset": "0x10000",
           "path": "vehicle-sensors/app.bin",
           "size": 965504,
-          "sha256": "bcbc9ba57a8dfa1b9ded6d09bae0dc2890d9cbfdfe8b083dc30c25c063963cd4"
+          "sha256": "b18ba3b3a01dac577e8d60ab84f4192ceab0d6a7a189670bfb041abed68bf489"
         }
       ]
     },
@@ -88,7 +88,7 @@
       "fqbn": "esp32:esp32:esp32wrover:PartitionScheme=huge_app",
       "board_name": "ESP32 Wrover Module, Huge APP (3MB No OTA/1MB SPIFFS)",
       "flash_args": "--flash-mode dio --flash-freq 80m --flash-size 4MB",
-      "source_sha256": "cbdb9a3fd4d2a8a97cbae5fffccef57ebfe38c621458f7e380c946c1e3c8ce19",
+      "source_sha256": "d5ea894cb6086951cbc3d677469d7f0576356b8b9b15b593a1a68a9e0721ad5d",
       "files": [
         {
           "offset": "0x1000",
@@ -111,8 +111,8 @@
         {
           "offset": "0x10000",
           "path": "camera/app.bin",
-          "size": 1255120,
-          "sha256": "8edaa56c65ddc31ba6c40199b3488aa269f96dca98f1a6179691d201483fdcf0"
+          "size": 1256320,
+          "sha256": "1fd404f13e57f287c1200f09d2059ec90d3d9084dbf6f279edbee0ac258bbad8"
         }
       ]
     }
