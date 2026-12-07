@@ -75,6 +75,7 @@ before building any of it.
 
 Op 14 is Op 13 with one change: instead of four servos it drives one, a gripper, plugged into
 Op 13's servo 1 output (GPIO 25). Op 13's other three servo pins (GPIO 26, 27 and 14) are unused.
+It is set up for a Hiwonder BigClaw gripper with its LDX-335 servo, and has been tested on a vehicle.
 Driving, the lights, the police lights, the buttons, the console and the current sensor all work
 exactly as in Op 13. It needs the same board package, library and `MY_CONTROLLER` setup as Op 13.
 
@@ -95,12 +96,15 @@ It is built for picking things up and carrying them:
 - **Gentle grip.** It moves more slowly than the servo can, and when you let go after closing it
   eases back open by a few degrees, so the servo is not left pushing against the object at full
   strength. Close until the jaws touch, then let go.
-- The Serial Monitor prints where it stopped, e.g. `Gripper: 35% open (1620 us)`.
+- The Serial Monitor prints where it stopped, e.g. `Gripper: 35% open (1215 us)`.
 - If the controller disconnects, the gripper holds on, so it does not drop what it is carrying.
 
-**Set the limits before you use it.** The starting limits only use the middle of the servo's range,
-so they are safe but may not open or close the gripper all the way. With the gripper empty and the
-vehicle on a stand:
+**The limits.** `GRIPPER_OPEN_US` and `GRIPPER_CLOSED_US` are set for the BigClaw with its LDX-335
+servo: fully open at 500 us, jaws closed at 1600 us. The LDX-335 takes pulses from 500 to 2500 us
+(0 to 180 degrees), which is the range `SERVO_MIN_US` and `SERVO_MAX_US` allow. For a different
+gripper or servo, or if yours does not open or close all the way, measure your own limits with the
+gripper empty and the vehicle on a stand. (Many hobby servos only take 1000 to 2000 us; with one of
+those, set `SERVO_MIN_US` and `SERVO_MAX_US` to 1000 and 2000 first.)
 
 1. Upload Op 14 and open the Serial Monitor at 115200 baud.
 2. Type `gripper 1500` to move it to the middle, then step toward one end 20 or 50 at a time

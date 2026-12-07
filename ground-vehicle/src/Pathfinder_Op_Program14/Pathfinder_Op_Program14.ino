@@ -15,7 +15,9 @@
  * HARDWARE
  * - ESP32 DevKitC clone, 38 pins (ESP32-D)
  * - 4 x DC brushed motors on TI DRV8871 H-bridges, 30 kHz PWM
- * - 1 x hobby servo working a gripper, signal on GPIO 25
+ * - 1 x gripper on one servo, signal on GPIO 25. Set up for a Hiwonder
+ *   BigClaw gripper with its LDX-335 servo; others work once you set the
+ *   limits (see SETTING THE GRIPPER LIMITS)
  * - 32 x WS2812B addressable LEDs in one loop, data on GPIO 5
  * - INA219 voltage and current sensor (Gen 3 vehicles only)
  *
@@ -146,14 +148,17 @@
  * - Quick drop. The right shoulder button glides it fully open.
  * - The Serial Monitor prints where the gripper stopped each time it stops,
  *   as a percentage open and in microseconds, e.g.
- *       Gripper: 35% open (1620 us)
+ *       Gripper: 35% open (1215 us)
  *
  * When the controller disconnects, the gripper holds where it is, so an
  * object it is carrying is not dropped.
  *
  * SETTING THE GRIPPER LIMITS
- * Do this once for each gripper, with the vehicle on a stand and the gripper
- * empty, before you drive.
+ * The limits in this file are already set for a Hiwonder BigClaw gripper
+ * with its LDX-335 servo: open at 500 us, closed at 1600 us, tested on a
+ * vehicle. Do the steps below for any other gripper or servo, or if yours
+ * does not open or close all the way. Do it with the vehicle on a stand and
+ * the gripper empty, before you drive.
  * 1. Upload as it is and open the Serial Monitor at 115200 baud.
  * 2. Type "gripper 1500" to move it to the middle. Then try numbers closer to
  *    one end, a step of 20 or 50 at a time: "gripper 1400", "gripper 1300"...
@@ -172,7 +177,7 @@
  *   diag      - toggle live diagnostics
  *   dynamics  - show or set deadzones and scale factors
  *   gripper   - show the gripper's limits and position
- *   gripper N - move the gripper to N microseconds (1000-2000), for finding
+ *   gripper N - move the gripper to N microseconds (500-2500), for finding
  *               its limits
  *
  * SELF-TEST (Gen 3)
@@ -307,27 +312,31 @@ const int GRIPPER_PIN = 25, GRIPPER_CH = 8;
 const int SERVO_FREQ = 50;   // One pulse every 20 ms
 const int SERVO_RES  = 16;   // 16-bit duty resolution
 
-// Pulse widths in microseconds. A standard hobby servo sweeps its full travel
-// between 1.0 ms and 2.0 ms. Going wider can drive a servo into its
-// mechanical end stops. Nothing this program sends is ever outside these.
-const int SERVO_MIN_US = 1000;
-const int SERVO_MAX_US = 2000;
+// Pulse widths in microseconds. The LDX-335 servo turns from 0 to 180 degrees
+// between 0.5 ms and 2.5 ms, so this is the whole range the servo can use.
+// Nothing this program sends is ever outside these. A gripper's jaws can hit
+// their own stops inside this range, so the gripper limits below are what
+// actually protect it. Many other hobby servos only take
+// 1.0 ms to 2.0 ms: with one of those, set these to 1000 and 2000.
+const int SERVO_MIN_US = 500;
+const int SERVO_MAX_US = 2500;
 
 // The two ends of the gripper's travel. SET THESE FOR YOUR GRIPPER: follow
 // "SETTING THE GRIPPER LIMITS" at the top of this file. The stick can never
 // move the gripper past either one, so the servo never strains against the
 // gripper's own end stops.
-// These starting values only use the middle of the servo's range, so they
-// are safe on most grippers but may not open or close all the way.
-// If the stick works the wrong way round, swap the two numbers.
-const int GRIPPER_OPEN_US   = 1200;
-const int GRIPPER_CLOSED_US = 1800;
+// These values are for a Hiwonder BigClaw with its LDX-335 servo, measured
+// and tested on a vehicle: fully open at 500, jaws closed at 1600. For a
+// different gripper, measure your own. If the stick works the wrong way
+// round, swap the two numbers.
+const int GRIPPER_OPEN_US   = 500;
+const int GRIPPER_CLOSED_US = 1600;
 
 // The fastest the gripper moves, with the stick pushed all the way, in
-// microseconds per second. 500 crosses the starting range above in just over
-// a second. Keeping it well below what the servo can really do means the
-// jaws keep up with where the program thinks they are, which is part of
-// what keeps the grip gentle.
+// microseconds per second. 500 crosses the BigClaw's 1100 us of travel in
+// just over two seconds. Keeping it well below what the servo can really do
+// means the jaws keep up with where the program thinks they are, which is
+// part of what keeps the grip gentle.
 const float GRIPPER_MAX_SPEED_US_PER_S = 500.0f;
 
 // How speed follows the stick. 1.0 is a straight line: half way, half speed.
@@ -1230,8 +1239,8 @@ void update_motors() {
 
   The ESP32 counts duty, not microseconds. At 16-bit resolution a whole 20 ms
   cycle is 65536 counts, so counts = microseconds * 65536 / 20000. The long
-  cast matters: 2000 * 65536 overflows a 16-bit int and is uncomfortably close
-  to the limit of a 32-bit one.
+  cast matters: 2500 * 65536 is about 164 million, far too big for a 16-bit
+  int, though it still fits in a 32-bit long.
 */
 void write_servo(uint8_t channel, int microseconds) {
   microseconds = constrain(microseconds, SERVO_MIN_US, SERVO_MAX_US);
