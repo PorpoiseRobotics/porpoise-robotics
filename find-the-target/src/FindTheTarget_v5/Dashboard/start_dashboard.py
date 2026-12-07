@@ -87,17 +87,15 @@ MARK_FORGET_S = 120                   # forget another station's mark if not ref
 VEHICLE_LOST_S = 5                    # no reading for this long = "not heard"
 
 # Settings a grown-up can change on the Setup page. Saved per laptop.
+# The map needs no setting up: it works from GPS positions alone.
 DEFAULT_SETTINGS = {
     "camera_url": "",          # blank = find the camera by itself
-    "field_origin_lat": 0.0,   # GPS of the map's bottom-left corner
-    "field_origin_lon": 0.0,
-    "field_bearing_deg": 0.0,  # compass direction along the field LENGTH
-    "field_length_m": 100.0,
-    "field_width_m": 64.0,
-    "dest_x_ft": None,         # optional destination, feet from the origin corner
-    "dest_y_ft": None,
+    "target_lat": None,        # the target (gold crosshair), as a GPS position
+    "target_lon": None,
     "show_other_vehicles": True,
 }
+M_PER_DEG = 111320             # metres per degree of latitude
+FT = 0.3048                    # metres per foot
 
 
 def now_s():
@@ -258,19 +256,89 @@ class Hub:
             {"next_id": self.next_mark_id, "marks": self.my_marks}, indent=2), encoding="utf-8")
 
 
+def near_zero(lat, lon):
+    """A GPS spot at or near 0,0 is what a GPS says before it knows better."""
+    return abs(lat) < 0.5 and abs(lon) < 0.5
+
+
+def valid_lat_lon(lat, lon):
+    return (isinstance(lat, (int, float)) and isinstance(lon, (int, float))
+            and not isinstance(lat, bool) and not isinstance(lon, bool)
+            and math.isfinite(lat) and math.isfinite(lon)
+            and -90 <= lat <= 90 and -180 <= lon <= 180 and not near_zero(lat, lon))
+
+
+def old_field_to_gps(lat0, lon0, bearing_deg, x_m, y_m):
+    """The v5 field map's arithmetic, kept only to move an old target over:
+    x metres along the field from its (0,0) corner, y metres across it."""
+    b = math.radians(bearing_deg)
+    dn = x_m * math.cos(b) + y_m * math.sin(b)
+    de = x_m * math.sin(b) - y_m * math.cos(b)
+    return lat0 + dn / M_PER_DEG, lon0 + de / (M_PER_DEG * math.cos(math.radians(lat0)))
+
+
+def migrate_settings(raw):
+    """Older settings.json files kept the target as feet from a calibrated
+    field corner. Turn that into a GPS position, once. Returns the target
+    (lat, lon), or None if there is nothing to move over."""
+    try:
+        if raw.get("target_lat") is not None or raw.get("dest_x_ft") is None or raw.get("dest_y_ft") is None:
+            return None
+        lat0, lon0 = float(raw.get("field_origin_lat") or 0), float(raw.get("field_origin_lon") or 0)
+        if near_zero(lat0, lon0):
+            return None               # the field was never set up: nothing to go on
+        lat, lon = old_field_to_gps(lat0, lon0, float(raw.get("field_bearing_deg") or 0),
+                                    float(raw["dest_x_ft"]) * FT, float(raw["dest_y_ft"]) * FT)
+        return round(lat, 7), round(lon, 7)
+    except (TypeError, ValueError):
+        return None
+
+
 def load_settings():
     s = dict(DEFAULT_SETTINGS)
     try:
-        s.update({k: v for k, v in json.loads(SETTINGS_FILE.read_text(encoding="utf-8")).items()
-                  if k in DEFAULT_SETTINGS})
+        raw = json.loads(SETTINGS_FILE.read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        pass
+        return s
+    if not isinstance(raw, dict):
+        return s
+    s.update({k: v for k, v in raw.items() if k in DEFAULT_SETTINGS})
+    moved = migrate_settings(raw)
+    if moved:
+        s["target_lat"], s["target_lon"] = moved
+        # Keep the old keys (unused), but empty the old target so this
+        # happens only once, even if the target is cleared later.
+        raw.update(target_lat=moved[0], target_lon=moved[1], dest_x_ft=None, dest_y_ft=None)
+        try:
+            SETTINGS_FILE.write_text(json.dumps(raw, indent=2), encoding="utf-8")
+        except OSError:
+            pass
     return s
 
 
+def settings_update(body):
+    """What the Setup page sent, checked. Returns (changes, error)."""
+    changes = {k: body[k] for k in DEFAULT_SETTINGS if k in body}
+    if "target_lat" in changes or "target_lon" in changes:
+        lat, lon = changes.get("target_lat"), changes.get("target_lon")
+        if lat is None and lon is None:
+            changes.update(target_lat=None, target_lon=None)
+        elif not valid_lat_lon(lat, lon):
+            return {}, ("That is not a GPS position. Latitude is a number between -90 and 90, "
+                        "longitude between -180 and 180, for example 32.7157 and -117.1611.")
+    return changes, ""
+
+
 def save_settings(s):
+    """Save the settings, keeping any old keys already in the file (unused)."""
     DATA.mkdir(exist_ok=True)
-    SETTINGS_FILE.write_text(json.dumps(s, indent=2), encoding="utf-8")
+    try:
+        old = json.loads(SETTINGS_FILE.read_text(encoding="utf-8"))
+        old = old if isinstance(old, dict) else {}
+    except (OSError, ValueError):
+        old = {}
+    old.update(s)
+    SETTINGS_FILE.write_text(json.dumps(old, indent=2), encoding="utf-8")
 
 
 def log_chat(line):
@@ -423,15 +491,16 @@ class Station:
             return {"ok": False, "error": "This station has no number yet."}
         if kind not in (1, 2, 3, 4):
             return {"ok": False, "error": "Unknown kind of mark."}
-        if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+        if not valid_lat_lon(lat, lon):
             return {"ok": False, "error": "That spot is not on the map."}
         with h.lock:
             if len(h.my_marks) >= MAX_OWN_MARKS:
                 return {"ok": False, "error": f"Your station already has {MAX_OWN_MARKS} marks. Remove one first."}
             mid = h.next_mark_id
             h.next_mark_id = mid + 1 if mid < 65535 else 1
+            # "made" lets the map tell today's marks from ones kept from another day.
             h.my_marks[mid] = {"kind": kind, "lat": lat, "lon": lon,
-                               "label": clean_text(label, MARK_LABEL_MAX)}
+                               "label": clean_text(label, MARK_LABEL_MAX), "made": round(now_s())}
             h.save_marks()
         self._send_mark(mid)
         self.send_marklist()
@@ -959,8 +1028,10 @@ class Flasher:
 # =====================================================================
 class SimRadio:
     """Prints the same lines a real StationRadio_v5 would, for our own
-    station plus some made-up ones driving around the field."""
+    station plus some made-up ones driving around a pretend field. It
+    sends GPS positions, like real vehicles, so it needs no field set up."""
 
+    CENTER = (32.7157, -117.1611)     # the middle of the pretend field (no setup needed)
     FRIENDLY = ["Found something by the goal!", "Heading to the center circle",
                 "Watch out for the cone", "Need help over here", "On my way",
                 "Yes!", "Great job everyone", "Meet at the corner flag"]
@@ -1001,16 +1072,42 @@ class SimRadio:
         self.emit({"type": "hello", "board": "station-radio", "fw": "5.0-sim",
                    "station": self.me, "node": self.me, "net": 50, "ch": 1})
 
-    def origin(self):
-        s = self.hub.settings
-        return s["field_origin_lat"], s["field_origin_lon"], s["field_bearing_deg"]
+    def to_gps(self, x, y):
+        """x metres east and y metres north of the pretend field's middle."""
+        lat0, lon0 = self.CENTER
+        return lat0 + y / M_PER_DEG, lon0 + x / (M_PER_DEG * math.cos(math.radians(lat0)))
 
-    def field_to_gps(self, x, y):
-        lat0, lon0, brg = self.origin()
-        b = math.radians(brg)
-        dn = x * math.cos(b) + y * math.sin(b)
-        de = x * math.sin(b) - y * math.cos(b)
-        return lat0 + dn / 111320, lon0 + de / (111320 * math.cos(math.radians(lat0)))
+    def spot(self, s, t):
+        """Where pretend vehicle s is at time t, in metres east and north."""
+        if s == self.count and self.count >= 3:
+            # The explorer drives far out east and back every two minutes,
+            # so the Whole field view has to grow to keep up with it.
+            out = 70 * (0.5 - 0.5 * math.cos(2 * math.pi * t / 120))
+            return 15 + out, -12 + 4 * math.sin(t / 7)
+        a = t / (8 + 2 * s) + s           # everyone else drives a loop
+        r = 8 + 3 * s
+        return 4 * s - 8 + r * math.cos(a), 3 - 2 * s + r * math.sin(a)
+
+    def telemetry(self, s, t):
+        """One telemetry line for pretend vehicle s at time t, as GPS."""
+        x, y = self.spot(s, t)
+        x2, y2 = self.spot(s, t + 0.5)
+        heading = math.degrees(math.atan2(x2 - x, y2 - y)) % 360   # 0 = north, 90 = east
+        speed_mph = math.hypot(x2 - x, y2 - y) / 0.5 / 0.44704
+        lat, lon = self.to_gps(x, y)
+        second = int(t)
+        # Now and then a GPS gets it wrong; the map must not believe it.
+        if s == 2 and second % 40 == 20:
+            lat, lon = 0.0, 0.0                      # a GPS that has just woken up
+        elif s == 3 and second % 50 == 25:
+            lat += 2000 / M_PER_DEG                  # a sudden 2 km jump
+        return {"type": "telemetry", "station": s, "node": 10 + s, "seq": self.seq,
+                "uptime_ms": int(t * 1000), "sonar_ok": 1, "bmp_ok": 1, "gps_fix": 1,
+                "mag_ok": 1, "distance_in": round(30 + 25 * math.sin(t / 3 + s), 1),
+                "temp_f": 72.4, "pressure_atm": 1.0021, "bmp_alt_ft": 45.0, "sats": 9,
+                "lat": round(lat, 7), "lon": round(lon, 7), "speed_mph": round(speed_mph, 1),
+                "gps_alt_ft": 44.0, "course_deg": round(heading, 1),
+                "heading_deg": round(heading, 1), "rssi": -55 - 3 * s, "relayed": False}
 
     def send_sim_marks(self):
         for (st, mid), m in self.sim_marks.items():
@@ -1020,14 +1117,8 @@ class SimRadio:
                        "ids": [k[1] for k in self.sim_marks if k[0] == st]})
 
     def run(self):
-        hub = self.hub
-        if not hub.settings["field_origin_lat"]:
-            # A pretend field so the map has something to show.
-            hub.settings.update(field_origin_lat=32.7157, field_origin_lon=-117.1611,
-                                field_bearing_deg=0.0)
         self.hello()
-        L, W = hub.settings["field_length_m"], hub.settings["field_width_m"]
-        lat, lon = self.field_to_gps(L * 0.8, W * 0.3)
+        lat, lon = self.to_gps(25, -8)
         self.sim_marks[(2 if self.count >= 2 else self.me, 1)] = {
             "kind": 2, "lat": lat, "lon": lon, "label": "Puddle"}
         t0 = time.time()
@@ -1036,21 +1127,7 @@ class SimRadio:
             t = time.time() - t0
             self.seq += 1
             for s in range(1, self.count + 1):
-                # Each vehicle drives its own loop around the field.
-                a = t / (20 + 4 * s) + s
-                x = L / 2 + (L * 0.35) * math.cos(a) * (0.6 + 0.08 * s)
-                y = W / 2 + (W * 0.35) * math.sin(a) * (0.6 + 0.08 * s)
-                la, lo = self.field_to_gps(x, y)
-                heading = (math.degrees(-a) + 360 + hub.settings["field_bearing_deg"]) % 360
-                rng = 30 + 25 * math.sin(t / 3 + s)
-                self.emit({"type": "telemetry", "station": s, "node": 10 + s, "seq": self.seq,
-                           "uptime_ms": int(t * 1000), "sonar_ok": 1, "bmp_ok": 1, "gps_fix": 1,
-                           "mag_ok": 1, "distance_in": round(rng, 1), "temp_f": 72.4,
-                           "pressure_atm": 1.0021, "bmp_alt_ft": 45.0, "sats": 9,
-                           "lat": round(la, 7), "lon": round(lo, 7), "speed_mph": 2.3,
-                           "gps_alt_ft": 44.0, "course_deg": round(heading, 1),
-                           "heading_deg": round(heading, 1), "rssi": -55 - 3 * s,
-                           "relayed": False})
+                self.emit(self.telemetry(s, t))
             if self.count > 1 and time.time() > next_chat:
                 next_chat = time.time() + random.uniform(15, 30)
                 frm = random.choice([s for s in range(1, self.count + 1) if s != self.me])
@@ -1248,6 +1325,8 @@ def make_handler(hub, station, watcher, flasher=None):
             path = self.path.split("?")[0]
             if path in ("/", "/index.html"):
                 self._send(200, (HERE / "dashboard.html").read_bytes(), "text/html; charset=utf-8")
+            elif path == "/mapview.js":
+                self._send(200, (HERE / "mapview.js").read_bytes(), "text/javascript; charset=utf-8")
             elif path == "/state":
                 self._send(200, hub.snapshot())
             elif path == "/events":
@@ -1285,8 +1364,12 @@ def make_handler(hub, station, watcher, flasher=None):
                     self._send(400, {"ok": False, "error": "bad mark"})
             elif path == "/settings":
                 b = self._json()
+                changes, error = settings_update(b)
+                if error:
+                    self._send(200, {"ok": False, "error": error})
+                    return
                 with hub.lock:
-                    hub.settings.update({k: b[k] for k in DEFAULT_SETTINGS if k in b})
+                    hub.settings.update(changes)
                     if "camera_url" in b:
                         hub.camera.update(ip="", url="")
                     save_settings(hub.settings)

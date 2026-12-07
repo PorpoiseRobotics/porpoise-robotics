@@ -7,8 +7,9 @@
 <!--
   Find the Target v5 - station dashboard.
   Served by start_dashboard.py; open http://localhost:8000.
-  Everything is in this one file and nothing is loaded from the internet,
-  so it works on a field router that has no internet connection.
+  Everything is in this file and mapview.js (the map arithmetic), and
+  nothing is loaded from the internet, so it works on a field router that
+  has no internet connection.
 -->
 <style>
 :root{
@@ -53,7 +54,23 @@ main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:14px;
 .num.wide{grid-column:1 / -1;cursor:pointer}
 .num.wide .val{font-size:24px;font-family:Consolas,monospace}
 .num.good{border-color:var(--good)}.num.warn{border-color:var(--warn)}.num.bad{border-color:var(--bad)}
-#fieldSvg{width:100%;display:block;border-radius:12px;touch-action:manipulation}
+.mapbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+.mapbar .spacer{flex:1}
+.mapbar .zoom{min-width:52px;font-size:20px;padding:4px 10px}
+.seg{display:flex}
+.seg button{font-weight:700;border-radius:0}
+.seg button:first-child{border-radius:12px 0 0 12px}
+.seg button:last-child{border-radius:0 12px 12px 0;border-left:0}
+.seg button.sel{background:var(--accent);border-color:var(--accent);color:#fff}
+button:disabled{opacity:.4;cursor:default}
+#mapBox{position:relative;aspect-ratio:4/3;border-radius:12px;overflow:hidden;background:#2e7d4f}
+#fieldSvg{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:manipulation}
+#mapNorth{position:absolute;top:8px;left:8px;background:rgba(255,255,255,.92);border-radius:10px;padding:3px 9px;font-weight:800;text-align:center;line-height:1.05;font-size:16px;pointer-events:none}
+#mapScale{position:absolute;left:10px;bottom:10px;background:rgba(255,255,255,.92);border-radius:8px;padding:4px 8px;font-weight:700;font-size:14px;pointer-events:none}
+#mapScale .bar{height:7px;border:2px solid #14202b;border-top:0;margin-bottom:2px}
+#mapFrozen{position:absolute;right:8px;bottom:8px;background:#ffd23f;color:#14202b;border-radius:10px;padding:4px 10px;font-weight:700;font-size:15px;pointer-events:none}
+#mapMsg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;font-size:22px;font-weight:700;color:#fff;pointer-events:none}
+#mapMsg.small{inset:8px 8px auto 64px;padding:6px 10px;font-size:16px;background:rgba(20,32,43,.78);border-radius:10px}
 .tools{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;align-items:center}
 .tools input{flex:1;min-width:160px}
 #toolHelp{margin-top:8px;color:var(--soft);font-size:16px;min-height:24px}
@@ -150,7 +167,22 @@ label.check input{width:22px;height:22px}
 
   <section class="panel">
     <h2>🗺️ Map</h2>
-    <svg id="fieldSvg" role="img" aria-label="Map of the field"></svg>
+    <div class="mapbar">
+      <div class="seg" role="group" aria-label="Map view">
+        <button id="btnFollow" title="Keep my vehicle in the middle">🧭 Follow me</button><button id="btnWhole" title="Show everything on the field">🗺️ Whole field</button>
+      </div>
+      <span class="spacer"></span>
+      <button id="btnZoomOut" class="zoom" title="Zoom out: see more of the field" aria-label="Zoom out">➖</button>
+      <button id="btnZoomIn" class="zoom" title="Zoom in: see closer" aria-label="Zoom in">➕</button>
+      <button id="btnResetView" class="hidden" title="Fit the map to what is on the field now">↺ Reset view</button>
+    </div>
+    <div id="mapBox">
+      <svg id="fieldSvg" role="img" aria-label="Map of the field, north at the top"></svg>
+      <div id="mapNorth" class="hidden" title="North is always at the top">N<br>▲</div>
+      <div id="mapScale" class="hidden"><div class="bar"></div><span></span></div>
+      <div id="mapFrozen" class="hidden">✋ The map is holding still</div>
+      <div id="mapMsg">🛰️ Waiting for GPS. Take the vehicle outside, where it can see the sky.</div>
+    </div>
     <div class="tools">
       <button data-kind="1">🎯 Target</button>
       <button data-kind="2">⚠️ Danger</button>
@@ -158,7 +190,7 @@ label.check input{width:22px;height:22px}
       <button data-kind="4">🤝 Meet here</button>
       <input id="markLabel" maxlength="24" placeholder="Name for the mark (optional)">
     </div>
-    <div id="toolHelp">Pick a mark above, then tap the map to put it there. Tap one of your marks to remove it.</div>
+    <div id="toolHelp" aria-live="polite">Pick a mark above, then tap the map to put it there. Tap one of your marks to remove it.</div>
     <label class="check"><input type="checkbox" id="showOthers"> Show other stations' vehicles on the map</label>
   </section>
 
@@ -202,31 +234,22 @@ label.check input{width:22px;height:22px}
     </div>
 
     <div class="card">
-      <h3>Field (the map)</h3>
-      <div style="font-size:15px;color:var(--soft)">Park the vehicle at the corner that should be (0,0), facing along the long side with the field on its left. Then press both "Use my vehicle" buttons.</div>
-      <div class="row2">
-        <div><label>Corner latitude</label><input type="number" id="cfgLat" step="0.000001"></div>
-        <div><label>Corner longitude</label><input type="number" id="cfgLon" step="0.000001"></div>
-        <div><label>Direction of the long side (°)</label><input type="number" id="cfgBrg" step="0.1"></div>
-        <div><label>&nbsp;</label><button id="btnUseHere">📍 Use my vehicle's spot</button></div>
-        <div><label>Length (meters)</label><input type="number" id="cfgLen" step="0.5"></div>
-        <div><label>Width (meters)</label><input type="number" id="cfgWid" step="0.5"></div>
-      </div>
-      <div class="btns"><button id="btnUseHeading">🧭 Use my vehicle's facing</button><button class="primary" id="btnSaveField">Save field</button></div>
-    </div>
-
-    <div class="card">
       <h3>Target spot (gold crosshair)</h3>
-      <div class="row2">
-        <div><label>x (feet from the corner, along)</label><input type="number" id="cfgDestX" step="1"></div>
-        <div><label>y (feet from the corner, up)</label><input type="number" id="cfgDestY" step="1"></div>
+      <div id="setupTarget" class="help">No target yet.</div>
+      <div class="btns">
+        <button id="btnTargetHere">📍 Put the target where my vehicle is</button>
+        <button id="btnTargetTap">👆 Tap the map</button>
       </div>
-      <div class="btns"><button class="primary" id="btnSaveDest">Save</button><button id="btnClearDest">Clear</button></div>
+      <div class="row2">
+        <div><label>Latitude (or type it)</label><input type="number" id="cfgTLat" step="0.000001" placeholder="for example 32.715700"></div>
+        <div><label>Longitude</label><input type="number" id="cfgTLon" step="0.000001" placeholder="for example -117.161100"></div>
+      </div>
+      <div class="btns"><button class="primary" id="btnSaveTarget">Save the typed spot</button><button id="btnClearTarget">Clear the target</button></div>
     </div>
 
     <div class="card">
       <h3>Route from a spreadsheet</h3>
-      <div style="font-size:15px;color:var(--soft)">.xlsx or .csv with columns <b>name, x_ft, y_ft</b> (feet from the corner) or <b>name, lat, lon</b>. Only this laptop sees the route.</div>
+      <div style="font-size:15px;color:var(--soft)">.xlsx or .csv with the columns <b>name, lat, lon</b> (GPS positions). Only this laptop sees the route.</div>
       <input type="file" id="wpFile" accept=".xlsx,.csv" style="margin-top:8px">
       <div class="btns"><button id="btnClearWp">Clear route</button></div>
     </div>
@@ -264,6 +287,7 @@ label.check input{width:22px;height:22px}
   </div>
 </div>
 
+<script src="mapview.js"></script>
 <script>
 "use strict";
 /* ==================== constants ==================== */
@@ -316,27 +340,115 @@ function beep(){
   }catch(e){}
 }
 
-/* ==================== GPS <-> field meters ==================== */
-// Same math as v4. Field coordinates are a graph with (0,0) at the
-// bottom-left corner: x along the long side, y up across the width.
-function fieldReady(){ return !!cfg.field_origin_lat; }
-function gpsToField(lat, lon){
-  const R = 111320, lat0 = cfg.field_origin_lat, lon0 = cfg.field_origin_lon;
-  const dN = (lat-lat0)*R, dE = (lon-lon0)*R*Math.cos(lat0*Math.PI/180);
-  const b = cfg.field_bearing_deg*Math.PI/180;
-  return { x: dE*Math.sin(b)+dN*Math.cos(b), y: dN*Math.sin(b)-dE*Math.cos(b) };
-}
-function fieldToGps(x, y){        // the reverse, for dropping a mark where you tap
-  const R = 111320, lat0 = cfg.field_origin_lat, lon0 = cfg.field_origin_lon;
-  const b = cfg.field_bearing_deg*Math.PI/180;
-  const dN = x*Math.cos(b)+y*Math.sin(b), dE = x*Math.sin(b)-y*Math.cos(b);
-  return { lat: lat0 + dN/R, lon: lon0 + dE/(R*Math.cos(lat0*Math.PI/180)) };
-}
-function toSvg(p){ return { x:p.x, y:cfg.field_width_m - p.y }; }
-function fromSvg(p){ return { x:p.x, y:cfg.field_width_m - p.y }; }
+/* ==================== the map ==================== */
+// There is no fixed field: everything on the map is a GPS position, and
+// this laptop decides for itself what part of the world to show. The
+// arithmetic (fitting, growing, which GPS readings to believe) is in
+// mapview.js; this part keeps track of what is on the map and draws it.
+const MV = window.MapView;
+let proj = null;                   // metres east/north of the first spot we knew
+const tracks = {};                 // node -> {track, ok}: last believable GPS spot
+let mapMode = "follow";            // what the toggle says: "follow" or "whole"
+let zoomIdx = MV.DEFAULT_ZOOM;     // Follow me zoom (an index into MV.ZOOMS)
+let fieldBox = null;               // the Whole field view; it only grows
+let followAt = null;               // Follow me: the centre of the view
+let smoothMe = null;               // our own vehicle's smoothed spot, in metres
+let shown = null, anim = null;     // the box on screen, and a slide towards a new one
+let placingTarget = false;         // Setup -> "Tap the map" for the target
+let mapDirty = true;
+const ANIM_MS = 500;
 
-/* ==================== map drawing ==================== */
-const NS = "http://www.w3.org/2000/svg", PAD = 6;
+function nowS(){ return Date.now()/1000; }
+function myNode(){ return 10 + station; }
+function mapAspect(){ const b = $("mapBox"); return (b.clientWidth / b.clientHeight) || 4/3; }
+
+// Every telemetry line goes through here. Returns true if we believe it.
+function takeReading(v){
+  const old = tracks[v.node];
+  const r = MV.checkFix(v, old ? old.track : null, nowS());
+  // A jump we do not believe yet keeps the vehicle at its last good spot.
+  tracks[v.node] = {track: r.track, ok: r.ok || r.why === "jumped too far"};
+  if (r.ok && !proj) proj = MV.projection(v.lat, v.lon);
+  return r.ok;
+}
+function spotOf(node){             // where a vehicle is, if it belongs on the map now
+  const t = tracks[node];
+  if (!t || !t.ok || !t.track || nowS() - t.track.at > MV.STALE_S) return null;
+  return t.track;
+}
+function target(){
+  return MV.validLatLon(cfg.target_lat, cfg.target_lon) ? {lat:cfg.target_lat, lon:cfg.target_lon} : null;
+}
+function allMarks(){
+  return [...marks.others.map(m=>({...m, mine:false})),
+          ...marks.mine.map(m=>({...m, from:station, mine:true}))];
+}
+function visibleVehicles(){
+  const out = [];
+  for (const node in vehicles){
+    const v = vehicles[node], st = Number(v.station), mine = st === station;
+    if (!mine && !cfg.show_other_vehicles) continue;
+    const spot = spotOf(node);
+    if (spot) out.push({node, st, mine, v, spot});
+  }
+  return out;
+}
+// Before any vehicle has a fix, a target, a mark or a route can still
+// tell us roughly where we are.
+function ensureProj(){
+  if (proj) return true;
+  const first = [target(), ...allMarks(), ...waypoints].find(p => p && MV.validLatLon(p.lat, p.lon));
+  if (first) proj = MV.projection(first.lat, first.lon);
+  return !!proj;
+}
+function wholeFieldPoints(){
+  const vis = visibleVehicles(), me = spotOf(myNode());
+  return MV.fieldPoints(proj, {
+    target: target(), vehicles: vis.map(x=>x.spot), marks: allMarks(), route: waypoints,
+    trail: trail.filter(p => nowS() - p.at < 180),            // the last 3 minutes
+    anchor: me || target() || (vis[0] && vis[0].spot) || null, nowS: nowS()});
+}
+function frozen(){ return tool !== 0 || placingTarget; }
+// Follow me needs our own vehicle's GPS. Until then, show the whole field.
+function currentMode(){ return (mapMode === "follow" && spotOf(myNode())) ? "follow" : "whole"; }
+
+// Work out where the view should be, and slide there if it changed.
+function updateView(){
+  mapDirty = true;
+  drawMapButtons();
+  if (!ensureProj()) return setGoal(null);
+  if (frozen() && shown) return;   // hold still under a child's finger
+  const aspect = mapAspect();
+  if (currentMode() === "follow"){
+    const me = spotOf(myNode());
+    if (!smoothMe) smoothMe = proj.toXY(me.lat, me.lon);
+    followAt = MV.followCenter(followAt, smoothMe);
+    const w = MV.ZOOMS[zoomIdx];
+    return setGoal({cx:followAt.x, cy:followAt.y, w, h:w/aspect});
+  }
+  fieldBox = MV.updateFieldBox(fieldBox, wholeFieldPoints(), aspect).box;
+  setGoal(fieldBox);
+}
+function setGoal(goal){
+  if (!goal){ shown = null; anim = null; return; }
+  const to = anim ? anim.to : shown;
+  if (to && to.cx === goal.cx && to.cy === goal.cy && to.w === goal.w && to.h === goal.h) return;
+  if (!shown){ shown = goal; anim = null; return; }
+  anim = {from: shown, to: goal, t0: performance.now()};
+}
+function frame(t){
+  if (anim){
+    const k = (t - anim.t0) / ANIM_MS;
+    shown = k >= 1 ? anim.to : MV.tween(anim.from, anim.to, k);
+    if (k >= 1) anim = null;
+    mapDirty = true;
+  }
+  if (mapDirty){ mapDirty = false; drawMap(); }
+  requestAnimationFrame(frame);
+}
+
+/* ---------- drawing ---------- */
+const NS = "http://www.w3.org/2000/svg";
 function el(name, attrs, parent){
   const e = document.createElementNS(NS, name);
   for (const k in attrs) e.setAttribute(k, attrs[k]);
@@ -347,100 +459,159 @@ function svgText(parent, x, y, txt, size, attrs){
   const t = el("text",{x, y, "font-size":size, "text-anchor":"middle", "font-family":"Segoe UI, system-ui, sans-serif", ...attrs}, parent);
   t.textContent = txt; return t;
 }
-function drawField(){
-  const L = cfg.field_length_m || 100, W = cfg.field_width_m || 64, svg = $("fieldSvg");
+function drawMap(){
+  const svg = $("fieldSvg"), b = shown;
   svg.innerHTML = "";
-  svg.setAttribute("viewBox", `${-PAD} ${-PAD} ${L+2*PAD} ${W+2*PAD}`);
-  el("rect",{x:-PAD,y:-PAD,width:L+2*PAD,height:W+2*PAD,fill:"#2e7d4f",rx:1.5}, svg);
-  for (let i=0;i<10;i++) el("rect",{x:i*L/10,y:0,width:L/10,height:W,fill:i%2?"#2a7449":"#2e7d4f"}, svg);
-  const chalk = {fill:"none",stroke:"#f3f6f1","stroke-width":0.35};
-  el("rect",{...chalk,x:0,y:0,width:L,height:W}, svg);
-  el("line",{...chalk,x1:L/2,y1:0,x2:L/2,y2:W}, svg);
-  el("circle",{...chalk,cx:L/2,cy:W/2,r:9.15*Math.min(1,L/105)}, svg);
-  const paW=16.5, paH=Math.min(40.3,W*0.63), gaW=5.5, gaH=Math.min(18.3,W*0.29);
-  for (const side of [0,1]){
-    el("rect",{...chalk,x:side?L-paW:0,y:(W-paH)/2,width:paW,height:paH}, svg);
-    el("rect",{...chalk,x:side?L-gaW:0,y:(W-gaH)/2,width:gaW,height:gaH}, svg);
+  drawMapOverlays();
+  if (!b) return;
+  // SVG units are metres: x east, y SOUTH (screens count downwards), so north is up.
+  const px = b.w / (svg.clientWidth || 600);   // metres per screen pixel
+  const u = px * 6;                            // symbol size unit, the same on screen at any zoom
+  const S = (lat, lon) => { const p = proj.toXY(lat, lon); return {x:p.x, y:-p.y}; };
+  const x0 = b.cx - b.w/2, y0 = -(b.cy + b.h/2);
+  svg.setAttribute("viewBox", `${x0} ${y0} ${b.w} ${b.h}`);
+  el("rect",{x:x0, y:y0, width:b.w, height:b.h, fill:"#2e7d4f"}, svg);
+  // grid, one line every "step" metres (the scale bar's length)
+  const step = MV.niceStep(b.w), grid = {stroke:"#ffffff", "stroke-opacity":0.22, "stroke-width":px};
+  for (let x = Math.ceil(x0/step)*step; x < x0 + b.w; x += step) el("line",{...grid, x1:x, y1:y0, x2:x, y2:y0+b.h}, svg);
+  for (let y = Math.ceil(y0/step)*step; y < y0 + b.h; y += step) el("line",{...grid, x1:x0, y1:y, x2:x0+b.w, y2:y}, svg);
+  // Follow me: distance rings around our vehicle
+  const me = spotOf(myNode());
+  if (currentMode() === "follow" && me){
+    const c = S(me.lat, me.lon);
+    for (let i = 1; i <= 3; i++){
+      el("circle",{cx:c.x, cy:c.y, r:i*step, fill:"none", stroke:"#ffffff", "stroke-opacity":0.55, "stroke-width":1.5*px, "stroke-dasharray":`${4*px} ${4*px}`}, svg);
+      svgText(svg, c.x, c.y - i*step - 3*px, `${i*step} m`, 13*px, {fill:"#fff", "font-weight":"700", stroke:"#1b4d31", "stroke-width":3*px, "paint-order":"stroke"});
+    }
   }
-  svgText(svg, -2.8, W+3.6, "0,0", 2, {fill:"#f3f6f1"});
   // route from the spreadsheet
   if (waypoints.length){
-    const pts = waypoints.map(w=>toSvg(w.lat!==undefined ? gpsToField(w.lat,w.lon) : w));
-    el("polyline",{points:pts.map(p=>`${p.x},${p.y}`).join(" "),fill:"none",stroke:"#f3f6f1","stroke-width":0.3,"stroke-dasharray":"1 1"}, svg);
-    pts.forEach((p,i)=>{ el("circle",{cx:p.x,cy:p.y,r:1.4,fill:"#1d2b26",stroke:"#f3f6f1","stroke-width":0.3}, svg);
-                         svgText(svg,p.x,p.y+0.6,String(i+1),1.6,{fill:"#fff"}); });
+    const pts = waypoints.map(w=>S(w.lat, w.lon));
+    el("polyline",{points:pts.map(p=>`${p.x},${p.y}`).join(" "), fill:"none", stroke:"#f3f6f1", "stroke-width":0.3*u, "stroke-dasharray":`${u} ${u}`}, svg);
+    pts.forEach((p,i)=>{ el("circle",{cx:p.x, cy:p.y, r:1.4*u, fill:"#1d2b26", stroke:"#f3f6f1", "stroke-width":0.3*u}, svg);
+                         svgText(svg, p.x, p.y+0.6*u, String(i+1), 1.6*u, {fill:"#fff"}); });
   }
-  // destination crosshair
-  if (cfg.dest_x_ft!=null && cfg.dest_y_ft!=null){
-    const s = toSvg({x:cfg.dest_x_ft*FT, y:cfg.dest_y_ft*FT}), gold="#ffd23f";
-    el("circle",{cx:s.x,cy:s.y,r:2.4,fill:"none",stroke:gold,"stroke-width":0.5}, svg);
-    el("circle",{cx:s.x,cy:s.y,r:0.6,fill:gold}, svg);
-    svgText(svg, s.x, s.y-3.2, "TARGET", 2, {fill:gold,"font-weight":"700"});
+  // the target (gold crosshair)
+  const tg = target();
+  if (tg){
+    const s = S(tg.lat, tg.lon), gold = "#ffd23f";
+    el("circle",{cx:s.x, cy:s.y, r:2.4*u, fill:"none", stroke:gold, "stroke-width":0.5*u}, svg);
+    el("circle",{cx:s.x, cy:s.y, r:0.6*u, fill:gold}, svg);
+    svgText(svg, s.x, s.y-3.2*u, "TARGET", 2*u, {fill:gold, "font-weight":"700", stroke:"#14202b", "stroke-width":0.3*u, "paint-order":"stroke"});
   }
-  el("polyline",{id:"trail",fill:"none",stroke:stColor(station),"stroke-width":0.45,opacity:0.6}, svg);
-  el("g",{id:"marksLayer"}, svg);
-  el("g",{id:"vehLayer"}, svg);
-  if (!fieldReady()) svgText(svg, L/2, W/2, "Ask a grown-up to set up the field (⚙ Setup)", 3.2, {fill:"#fff","font-weight":"700"});
-  drawDynamic();
-}
-function drawDynamic(){
-  const mL = $("marksLayer"), vL = $("vehLayer");
-  if (!mL || !fieldReady()) return;
-  mL.innerHTML = ""; vL.innerHTML = "";
-  const all = [...marks.others.map(m=>({...m, mine:false})),
-               ...marks.mine.map(m=>({...m, from:station, mine:true}))];
-  for (const m of all){
-    const p = toSvg(gpsToField(m.lat, m.lon));
-    const g = el("g",{transform:`translate(${p.x},${p.y})`,style:"cursor:pointer"}, mL);
-    el("circle",{r:2.6,fill:"#fff",stroke:stColor(m.from),"stroke-width":0.8}, g);
+  // our own trail
+  if (trail.length > 1)
+    el("polyline",{points:trail.map(p=>{const s=S(p.lat,p.lon); return `${s.x},${s.y}`;}).join(" "), fill:"none", stroke:stColor(station), "stroke-width":0.45*u, opacity:0.6}, svg);
+  // marks
+  for (const m of allMarks()){
+    if (!MV.validLatLon(m.lat, m.lon)) continue;
+    const p = S(m.lat, m.lon);
+    const g = el("g",{transform:`translate(${p.x},${p.y}) scale(${u})`, style:m.mine ? "cursor:pointer" : "", "data-mark":m.mine ? m.id : ""}, svg);
+    el("circle",{r:2.6, fill:"#fff", stroke:stColor(m.from), "stroke-width":0.8}, g);
     svgText(g, 0, 1.1, KINDS[m.kind] ? KINDS[m.kind].emoji : "📍", 3, {});
     const label = (m.label ? m.label + " · " : "") + "S" + m.from;
-    svgText(g, 0, -3.4, label, 1.9, {fill:"#fff","font-weight":"700",stroke:"#14202b","stroke-width":0.35,"paint-order":"stroke"});
-    const title = el("title",{}, g);
-    title.textContent = `${KINDS[m.kind]?.name || "Mark"} from Station ${m.from}${m.label ? ": "+m.label : ""}`;
-    if (m.mine) g.addEventListener("click", ev=>{ ev.stopPropagation(); askRemove(m); });
+    svgText(g, 0, -3.4, label, 1.9, {fill:"#fff", "font-weight":"700", stroke:"#14202b", "stroke-width":0.35, "paint-order":"stroke"});
+    el("title",{}, g).textContent = `${KINDS[m.kind]?.name || "Mark"} from Station ${m.from}${m.label ? ": "+m.label : ""}`;
   }
-  // trail for our own vehicle
-  const tr = $("trail");
-  if (tr) tr.setAttribute("points", trail.map(p=>{const s=toSvg(p);return `${s.x},${s.y}`;}).join(" "));
-  // vehicles
-  for (const node in vehicles){
-    const v = vehicles[node], st = Number(v.station), mine = st === station;
-    if (!mine && !cfg.show_other_vehicles) continue;
-    if (!v.gps_fix || (Date.now()/1000 - v._at) > 10) continue;
-    const p = toSvg(gpsToField(v.lat, v.lon));
-    const rot = (v.mag_ok ? v.heading_deg : v.course_deg) - cfg.field_bearing_deg + 90;
-    const size = mine ? 1.4 : 1.0;
-    const g = el("g",{transform:`translate(${p.x},${p.y})`}, vL);
-    const r = el("g",{transform:`rotate(${rot}) scale(${size})`}, g);
-    el("path",{d:"M0,-3.2 L1.4,-0.8 L-1.4,-0.8 Z",fill:stColor(st)}, r);
-    el("circle",{r:1.6,fill:stColor(st),stroke:"#fff","stroke-width":0.35}, g);
-    svgText(g, 0, 0.7, String(st), 1.9, {fill:textOn(st),"font-weight":"800"});
+  // vehicles: the arrow points where the vehicle is facing (north = up)
+  for (const x of visibleVehicles()){
+    const p = S(x.spot.lat, x.spot.lon), v = x.v;
+    const rot = v.mag_ok ? v.heading_deg : v.course_deg;
+    const g = el("g",{transform:`translate(${p.x},${p.y}) scale(${u * (x.mine ? 1.4 : 1.0)})`}, svg);
+    el("path",{d:"M0,-3.2 L1.4,-0.8 L-1.4,-0.8 Z", fill:stColor(x.st), transform:`rotate(${rot || 0})`}, g);
+    el("circle",{r:1.6, fill:stColor(x.st), stroke:"#fff", "stroke-width":0.35}, g);
+    svgText(g, 0, 0.7, String(x.st), 1.9, {fill:textOn(x.st), "font-weight":"800"});
   }
 }
+// The north arrow, the scale bar and the messages are page elements on top of the map.
+function drawMapOverlays(){
+  const b = shown, msg = $("mapMsg");
+  $("mapNorth").classList.toggle("hidden", !b);
+  $("mapScale").classList.toggle("hidden", !b);
+  $("mapFrozen").classList.toggle("hidden", !(b && frozen()));
+  if (b){
+    const step = MV.niceStep(b.w), pxPerM = ($("fieldSvg").clientWidth || 600) / b.w;
+    $("mapScale").querySelector(".bar").style.width = Math.round(step * pxPerM) + "px";
+    $("mapScale").querySelector("span").textContent = `${step} m (${Math.round(step / FT)} ft)`;
+  }
+  let text = "";
+  if (!b) text = "🛰️ Waiting for GPS. Take the vehicle outside, where it can see the sky.";
+  else if (mapMode === "follow" && !spotOf(myNode())) text = "🛰️ Waiting for GPS on your vehicle. Showing the whole field for now.";
+  msg.textContent = text;
+  msg.classList.toggle("hidden", !text);
+  msg.classList.toggle("small", !!b);
+}
+function drawMapButtons(){
+  const mode = currentMode();
+  $("btnFollow").classList.toggle("sel", mapMode === "follow");
+  $("btnWhole").classList.toggle("sel", mapMode === "whole");
+  $("btnFollow").setAttribute("aria-pressed", mapMode === "follow");
+  $("btnWhole").setAttribute("aria-pressed", mapMode === "whole");
+  $("btnZoomIn").classList.toggle("hidden", mode !== "follow");
+  $("btnZoomOut").classList.toggle("hidden", mode !== "follow");
+  $("btnResetView").classList.toggle("hidden", mode !== "whole");
+  $("btnZoomIn").disabled = zoomIdx === 0;
+  $("btnZoomOut").disabled = zoomIdx === MV.ZOOMS.length - 1;
+}
+// Our own vehicle moved: smooth its spot for Follow me, and grow the trail.
+function noteMyMove(v){
+  smoothMe = MV.smooth(smoothMe, proj.toXY(v.lat, v.lon));
+  const last = trail[trail.length-1], p = {lat:v.lat, lon:v.lon, at:v._at};
+  if (!last || MV.distanceM(last, p) > 0.5){ trail.push(p); if (trail.length > 600) trail.shift(); }
+}
+
+/* ---------- map buttons, taps and marks ---------- */
+$("btnFollow").addEventListener("click", ()=>{ mapMode = "follow"; updateView(); });
+$("btnWhole").addEventListener("click", ()=>{ mapMode = "whole"; updateView(); });
+$("btnZoomIn").addEventListener("click", ()=>{ zoomIdx = Math.max(0, zoomIdx-1); updateView(); });
+$("btnZoomOut").addEventListener("click", ()=>{ zoomIdx = Math.min(MV.ZOOMS.length-1, zoomIdx+1); updateView(); });
+$("btnResetView").addEventListener("click", ()=>{
+  if (!ensureProj()) return;
+  const pts = wholeFieldPoints();
+  if (pts.length){ fieldBox = MV.fitBox(pts, mapAspect()); setGoal(fieldBox); mapDirty = true; }
+});
+window.addEventListener("resize", updateView);
+
 async function askRemove(m){
   if (!confirm(`Remove your ${KINDS[m.kind]?.name || "mark"}${m.label ? ' "'+m.label+'"' : ""}?`)) return;
   const r = await post("/mark",{action:"remove", id:m.id});
   if (!r.ok) alert(r.error);
 }
-$("fieldSvg").addEventListener("click", async ev=>{
-  if (!tool) return;
-  if (!fieldReady()){ alert("The field is not set up yet. Ask a grown-up to open ⚙ Setup."); return; }
+// A tap on the map: the screen point becomes a GPS position straight away.
+// "pointerup", not "click": the map is redrawn several times a second, and
+// a click is lost if what was under the finger was redrawn in between.
+$("fieldSvg").addEventListener("pointerup", async ev=>{
+  if (ev.button > 0) return;
+  if (!tool && !placingTarget){
+    const g = ev.target.closest && ev.target.closest("[data-mark]");
+    const m = g && g.dataset.mark && marks.mine.find(x => String(x.id) === g.dataset.mark);
+    if (m) askRemove(m);
+    return;
+  }
+  if (!proj || !shown){ alert("The map needs a GPS position first. Take the vehicle outside."); return; }
   const svg = $("fieldSvg"), pt = svg.createSVGPoint();
   pt.x = ev.clientX; pt.y = ev.clientY;
   const s = pt.matrixTransform(svg.getScreenCTM().inverse());
-  const g = fieldToGps(fromSvg(s).x, fromSvg(s).y);
-  const r = await post("/mark",{kind:tool, lat:g.lat, lon:g.lon, label:$("markLabel").value});
+  const g = proj.toLatLon(s.x, -s.y);
+  const lat = Number(g.lat.toFixed(7)), lon = Number(g.lon.toFixed(7));
+  if (placingTarget){
+    placingTarget = false; setTool(0);
+    await saveSettings({target_lat:lat, target_lon:lon});
+    return;
+  }
+  const r = await post("/mark",{kind:tool, lat, lon, label:$("markLabel").value});
   if (!r.ok) { alert(r.error); return; }
   $("markLabel").value = "";
   setTool(0);
 });
 function setTool(k){
   tool = (tool === k) ? 0 : k;
+  if (tool) placingTarget = false;
   document.querySelectorAll(".tools button").forEach(b=>b.classList.toggle("on", Number(b.dataset.kind) === tool));
-  $("toolHelp").textContent = tool
-    ? `Now tap the map where the ${KINDS[tool].name} should go.`
+  $("toolHelp").textContent = placingTarget ? "Now tap the map where the TARGET should go."
+    : tool ? `Now tap the map where the ${KINDS[tool].name} should go. The map holds still until you do.`
     : "Pick a mark above, then tap the map to put it there. Tap one of your marks to remove it.";
+  updateView();                    // the map may move again
 }
 document.querySelectorAll(".tools button").forEach(b=>b.addEventListener("click", ()=>setTool(Number(b.dataset.kind))));
 $("showOthers").addEventListener("change", ev=>post("/settings",{show_other_vehicles: ev.target.checked}));
@@ -468,17 +639,15 @@ function showTelemetry(v){
   if (v.rssi == null) setNum("nSignal", "via relay", "warn");
   else { const bars = v.rssi > -60 ? 4 : v.rssi > -70 ? 3 : v.rssi > -80 ? 2 : 1;
          setNum("nSignal", `${"▮".repeat(bars)}${"▯".repeat(4-bars)}<small> ${v.rssi} dBm</small>`, bars > 2 ? "good" : bars > 1 ? "warn" : "bad"); }
-  // distance to the destination, in feet, along each axis
-  if (fieldReady() && v.gps_fix && cfg.dest_x_ft != null){
-    const p = gpsToField(v.lat, v.lon);
-    const dx = cfg.dest_x_ft - p.x/FT, dy = cfg.dest_y_ft - p.y/FT;
+  // distance to the target, in feet: right/left is east/west, up/down is
+  // north/south, the same as on the map (north is always at the top)
+  const me = spotOf(myNode()), tg = target();
+  if (me && tg){
+    const p = MV.projection(me.lat, me.lon).toXY(tg.lat, tg.lon);
+    const dx = p.x/FT, dy = p.y/FT;
     setNum("nDx", `${dx>0?"→":"←"} ${Math.abs(dx).toFixed(0)}<small> ft</small>`, Math.abs(dx) < 10 ? "good" : "");
     setNum("nDy", `${dy>0?"↑":"↓"} ${Math.abs(dy).toFixed(0)}<small> ft</small>`, Math.abs(dy) < 10 ? "good" : "");
   } else { setNum("nDx","--",""); setNum("nDy","--",""); }
-  if (fieldReady() && v.gps_fix){
-    const p = gpsToField(v.lat, v.lon), last = trail[trail.length-1];
-    if (!last || Math.hypot(p.x-last.x, p.y-last.y) > 0.5) { trail.push(p); if (trail.length > 600) trail.shift(); }
-  }
 }
 
 /* ==================== header and problems ==================== */
@@ -638,53 +807,46 @@ $("setup").addEventListener("click", ev=>{ if (ev.target.id === "setup") $("setu
 /* ==================== setup ==================== */
 function fillSetup(){
   $("cfgCam").value = cfg.camera_url || "";
-  $("cfgLat").value = cfg.field_origin_lat; $("cfgLon").value = cfg.field_origin_lon;
-  $("cfgBrg").value = cfg.field_bearing_deg; $("cfgLen").value = cfg.field_length_m; $("cfgWid").value = cfg.field_width_m;
-  $("cfgDestX").value = cfg.dest_x_ft ?? ""; $("cfgDestY").value = cfg.dest_y_ft ?? "";
+  const tg = target();
+  $("cfgTLat").value = tg ? tg.lat.toFixed(7) : ""; $("cfgTLon").value = tg ? tg.lon.toFixed(7) : "";
+  $("setupTarget").textContent = tg ? `The target is at ${tg.lat.toFixed(6)}, ${tg.lon.toFixed(6)}.` : "No target yet.";
 }
 async function saveSettings(obj){
   const r = await post("/settings", obj);
-  if (r.ok) { cfg = r.settings; drawField(); }
+  if (!r.ok) { alert(r.error); return; }
+  cfg = r.settings; fillSetup(); updateView();
 }
 $("btnSaveCam").addEventListener("click", ()=>saveSettings({camera_url: $("cfgCam").value.trim()}));
 $("btnFindCam").addEventListener("click", ()=>{ $("cfgCam").value = ""; saveSettings({camera_url: ""}); });
-$("btnSaveField").addEventListener("click", ()=>{ trail = []; saveSettings({
-  field_origin_lat:Number($("cfgLat").value), field_origin_lon:Number($("cfgLon").value),
-  field_bearing_deg:Number($("cfgBrg").value), field_length_m:Number($("cfgLen").value)||100, field_width_m:Number($("cfgWid").value)||64}); });
-$("btnUseHere").addEventListener("click", ()=>{
-  const v = vehicles[10+station];
-  if (!v || !v.gps_fix) { alert("Your vehicle has no GPS fix yet."); return; }
-  $("cfgLat").value = v.lat.toFixed(7); $("cfgLon").value = v.lon.toFixed(7);
+$("btnTargetHere").addEventListener("click", ()=>{
+  const me = spotOf(myNode());
+  if (!me) { alert("Your vehicle has no GPS position yet. Take it outside and wait for GPS ✔."); return; }
+  saveSettings({target_lat:Number(me.lat.toFixed(7)), target_lon:Number(me.lon.toFixed(7))});
 });
-$("btnUseHeading").addEventListener("click", ()=>{
-  const v = vehicles[10+station];
-  if (!v || !v.mag_ok) { alert("Your vehicle's compass is not working."); return; }
-  $("cfgBrg").value = v.heading_deg.toFixed(1);
+$("btnTargetTap").addEventListener("click", ()=>{
+  $("setup").classList.add("hidden");
+  placingTarget = true; setTool(0);
+  $("fieldSvg").scrollIntoView({block:"center"});
 });
-$("btnSaveDest").addEventListener("click", ()=>{
-  const x = $("cfgDestX").value, y = $("cfgDestY").value;
-  saveSettings({dest_x_ft: x === "" ? null : Number(x), dest_y_ft: y === "" ? null : Number(y)});
+$("btnSaveTarget").addEventListener("click", ()=>{
+  const la = $("cfgTLat").value, lo = $("cfgTLon").value;
+  if (la === "" || lo === "") { alert("Type both the latitude and the longitude."); return; }
+  saveSettings({target_lat:Number(la), target_lon:Number(lo)});
 });
-$("btnClearDest").addEventListener("click", ()=>saveSettings({dest_x_ft:null, dest_y_ft:null}));
+$("btnClearTarget").addEventListener("click", ()=>saveSettings({target_lat:null, target_lon:null}));
 $("btnChangeStation").addEventListener("click", ()=>$("pick").classList.remove("hidden"));
 $("wpFile").addEventListener("change", async ev=>{
   const f = ev.target.files[0]; if (!f) return;
   const r = await (await fetch("/table",{method:"POST",headers:{"X-Filename":f.name},body:await f.arrayBuffer()})).json();
   ev.target.value = "";
   if (!r.ok) { alert(r.error); return; }
-  const [head, ...rows] = r.rows;
-  const h = head.map(x=>String(x).toLowerCase().trim());
-  const col = names => h.findIndex(x=>names.includes(x));
-  const iN = col(["name"]), iX = col(["x_ft","x"]), iY = col(["y_ft","y"]), iLa = col(["lat","latitude"]), iLo = col(["lon","lng","longitude"]);
-  waypoints = [];
-  for (const row of rows){
-    if (iLa >= 0 && iLo >= 0 && row[iLa] !== "") waypoints.push({name:row[iN]||"", lat:Number(row[iLa]), lon:Number(row[iLo])});
-    else if (iX >= 0 && iY >= 0 && row[iX] !== "") waypoints.push({name:row[iN]||"", x:Number(row[iX])*FT, y:Number(row[iY])*FT});
-  }
-  note(`Loaded ${waypoints.length} route points from ${f.name}`);
-  drawField();
+  const route = MV.parseRoute(r.rows);
+  if (route.error) { alert(route.error); return; }
+  waypoints = route.points;
+  note(`Loaded ${waypoints.length} route points from ${f.name}` + (route.skipped ? ` (${route.skipped} rows were not GPS positions and were left out)` : ""));
+  updateView();
 });
-$("btnClearWp").addEventListener("click", ()=>{ waypoints = []; drawField(); });
+$("btnClearWp").addEventListener("click", ()=>{ waypoints = []; updateView(); });
 
 let lastBoards = [], portProblems = [];
 function drawBoards(boards){
@@ -827,8 +989,9 @@ function connectEvents(){
   es.addEventListener("telemetry", ev=>{
     const v = JSON.parse(ev.data); v._at = Date.now()/1000 - (v.age_s || 0);
     vehicles[v.node] = v;
-    if (Number(v.station) === station) showTelemetry(v);
-    drawDynamic();
+    const ok = takeReading(v);
+    if (Number(v.station) === station) { if (ok) noteMyMove(v); showTelemetry(v); }
+    updateView();
   });
   es.addEventListener("chat", ev=>{
     const c = JSON.parse(ev.data);
@@ -840,10 +1003,10 @@ function connectEvents(){
     const s = JSON.parse(ev.data), c = chats.find(x=>x.ref === s.ref);
     if (c) { c.state = s.state; drawChats(); }
   });
-  es.addEventListener("marks", ev=>{ marks = JSON.parse(ev.data); drawDynamic(); });
-  es.addEventListener("status", ev=>{ const was = station; showStatus(JSON.parse(ev.data)); if (was !== station) { drawField(); drawToRow(); } });
+  es.addEventListener("marks", ev=>{ marks = JSON.parse(ev.data); updateView(); });
+  es.addEventListener("status", ev=>{ const was = station; showStatus(JSON.parse(ev.data)); if (was !== station) { trail = []; smoothMe = null; followAt = null; updateView(); drawToRow(); } });
   es.addEventListener("camera", ev=>{ if (lastStatus) { lastStatus.camera = JSON.parse(ev.data); showStatus(lastStatus); } });
-  es.addEventListener("settings", ev=>{ cfg = JSON.parse(ev.data); $("showOthers").checked = !!cfg.show_other_vehicles; drawField(); });
+  es.addEventListener("settings", ev=>{ cfg = JSON.parse(ev.data); $("showOthers").checked = !!cfg.show_other_vehicles; updateView(); });
   es.addEventListener("note", ev=>note(JSON.parse(ev.data).text));
   es.addEventListener("boards", ev=>{ drawBoards(JSON.parse(ev.data)); if (!$("setup").classList.contains("hidden")) loadPorts(); });
   es.addEventListener("ports", ev=>{ portProblems = JSON.parse(ev.data); drawBoards(lastBoards); });
@@ -855,14 +1018,15 @@ async function start(){
   S = await (await fetch("/state")).json();
   cfg = S.settings; limits = S.limits;
   chats = S.chats; marks = {mine:S.my_marks, others:S.other_marks};
-  for (const k in S.vehicles){ const v = S.vehicles[k]; v._at = Date.now()/1000 - v.age_s; vehicles[k] = v; }
+  for (const k in S.vehicles){ const v = S.vehicles[k]; v._at = Date.now()/1000 - v.age_s; vehicles[k] = v; takeReading(v); }
   (S.notes || []).forEach(note);
   $("showOthers").checked = !!cfg.show_other_vehicles;
   showStatus({station:S.station, radio:S.radio, camera:S.camera, vehicle_age:(S.vehicles[10+S.station]||{}).age_s ?? null});
   portProblems = S.port_problems || [];
-  drawField(); drawChats(); drawToRow(); drawBoards(S.boards); drawPick(); updateCount();
+  updateView(); requestAnimationFrame(frame); drawChats(); drawToRow(); drawBoards(S.boards); drawPick(); updateCount();
   connectEvents();
   setInterval(drawToRow, 10000);
+  setInterval(updateView, 1000);   // vehicles not heard for 10 s leave the map
 }
 start();
 </script>
