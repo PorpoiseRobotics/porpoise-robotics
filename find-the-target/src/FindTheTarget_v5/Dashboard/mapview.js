@@ -153,6 +153,17 @@ function fieldPoints(proj, items) {
   return out;
 }
 
+/* ---------- which vehicles are on this laptop's map ---------- */
+// st: the vehicle's station. me: this laptop's station. settings: the
+// Setup page's show_other_vehicles and hidden_vehicles (stations someone
+// here chose to hide, for example because that vehicle's GPS has gone
+// wrong and put it a mile away). Our own vehicle is always on the map.
+function vehicleOnMap(st, me, settings) {
+  if (st === me) return true;
+  if (!settings.show_other_vehicles) return false;
+  return !(settings.hidden_vehicles || []).includes(st);
+}
+
 /* ---------- Follow me ---------- */
 function smooth(prev, p) {
   if (!prev) return { x: p.x, y: p.y };
@@ -210,7 +221,7 @@ root.MapView = {
   MIN_SIZE_M, MARGIN_M, EDGE_FRAC, GROW, MIN_SATS, STALE_S, FAR_M, MARK_SESSION_S,
   DEADBAND_M, ZOOMS, DEFAULT_ZOOM,
   nearZero, validLatLon, projection, distanceM, checkFix,
-  withAspect, fitBox, nearEdge, growBox, updateFieldBox, fieldPoints,
+  withAspect, fitBox, nearEdge, growBox, updateFieldBox, fieldPoints, vehicleOnMap,
   smooth, followCenter, niceStep, tween, parseRoute,
 };
 })(typeof window !== "undefined" ? window : globalThis);

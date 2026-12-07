@@ -9,6 +9,8 @@ meet here) that every other station sees.
 
 > **Try it first with no hardware at all:** open the `Dashboard` folder and double-click
 > **`Practice Mode (no hardware).bat`**. Four pretend stations drive around a pretend field.
+> One drives far out and back, so the Whole field view grows; for one minute in every four,
+> station 2's GPS goes wrong and puts it 600 m away, so you can try 🙈 Hide vehicle.
 
 ---
 
@@ -203,6 +205,11 @@ look the same.
     there is anything else to show.
   - A vehicle whose GPS is not sure yet (no fix, too few satellites, a sudden jump far away, or
     a position of 0,0) stays where it last was. A vehicle not heard for 10 seconds leaves the map.
+  - Under the map is a list of the other vehicles, with how far each one is from yours. If a
+    vehicle's GPS goes wrong and puts it far away (⚠️, more than 300 m), press **🙈 Hide vehicle
+    3** (for example): it leaves this laptop's map, and the Whole field view shrinks back to
+    fit what is left. **👁 Show vehicle 3** puts it back. Only this laptop changes, and it
+    remembers until someone presses Show again.
   - To **drop a mark**: press 🎯 Target, ⚠️ Danger, 📍 Waypoint or 🤝 Meet here, type a name if
     you like, then tap the map. The map holds still until you tap ("✋ The map is holding
     still"). Every station sees the mark, with your station number next to it.
@@ -233,7 +240,8 @@ each one means.
 | "Which station is this?" keeps coming back | The radio is not saving its number. Install Station Radio on it again (step 2b). |
 | **Vehicle ✖** | Vehicle switched on? Its LED ring should light up. Blinking orange = no station number (step 2c). LED 0 blinking = it cannot hear the station radio: move closer. Wrong color = it has another station's number. |
 | **GPS …** for more than 2 minutes | GPS only works outside with open sky. The FK-A1's blue light starts flashing when it has a fix. |
-| Vehicle not on the map, but GPS ✔ | Wait a few seconds: after a sudden jump the map waits for three readings that agree. Is it more than 1 km from everything else? Then it does not stretch the Whole field view; use 🧭 Follow me. |
+| Vehicle not on the map, but GPS ✔ | Wait a few seconds: after a sudden jump the map waits for three readings that agree. Is it more than 1 km from everything else? Then it does not stretch the Whole field view; use 🧭 Follow me. Does the list under the map say "hidden"? Press 👁 Show vehicle. |
+| The Whole field view is huge, with everything squashed in one corner | One vehicle's GPS has probably gone wrong (the list under the map shows it far away, with ⚠️). Press 🙈 Hide vehicle for that station. |
 | The map does not move | A mark tool is picked, so the map is holding still: tap the map, or press the mark button again to put it down. |
 | **Camera ✖** | Is the camera powered and set up with this station's number (step 2d)? Is the laptop on the **same WiFi** as the camera? The dashboard names both networks when it knows them; join the camera's one from the WiFi symbol at the bottom right of the screen. Open ⚙ Setup → Camera → **Search again**. If the router blocks it, type the camera's address (shown in its Serial Monitor) into Setup. |
 | Chat says **✖ not delivered** | The other station's radio did not answer. Is that station's dashboard running and its radio plugged in? |
@@ -316,7 +324,9 @@ sync    identify    roster    info    station 3    help
   and north (with a metre the same length both ways), and each laptop picks its own view. The
   Whole field view starts at least 30 × 30 m and only grows, by at least a quarter, when
   something comes within 10% of its edge. Bad GPS readings, vehicles not heard for 10 seconds,
-  your own marks from another day, and anything over 1 km away never make it grow.
+  your own marks from another day, and anything over 1 km away never make it grow. Nor do
+  vehicles hidden with 🙈 Hide vehicle; their station numbers are saved in
+  `data/settings.json` (`hidden_vehicles`), so only that laptop's map changes.
 - **The target** is saved as a latitude and longitude in `data/settings.json`. An older
   settings file that kept it as feet from a calibrated field corner is converted once, the
   first time the dashboard starts. The old field settings may stay in the file; nothing uses them.
@@ -368,6 +378,8 @@ not been run on real boards yet**. Before the first class, go through this with 
 - [ ] Vehicle ✔ on both laptops; each laptop's numbers match its own vehicle.
 - [ ] Outside: GPS ✔, both vehicles on both maps, in the right place (Follow me and Whole field).
 - [ ] Parked vehicle: the Follow me map stays still. Driving away: Whole field zooms out a step.
+- [ ] 🙈 Hide vehicle under the map takes that vehicle off this laptop's map only; 👁 Show puts it back.
+- [ ] With a camera plugged in, type a WiFi name in 🔧 Set up a board and wait 30 seconds: the text stays.
 - [ ] ⚙ Setup → Put the target where my vehicle is: the gold crosshair appears under the vehicle.
 - [ ] Both cameras found by themselves (Camera ✔) and video plays on the right laptop.
 - [ ] Camera setup page works from a phone; a camera with the router off opens it again.

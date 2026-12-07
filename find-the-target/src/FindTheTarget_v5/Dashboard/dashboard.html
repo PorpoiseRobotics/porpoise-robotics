@@ -76,6 +76,12 @@ button:disabled{opacity:.4;cursor:default}
 #toolHelp{margin-top:8px;color:var(--soft);font-size:16px;min-height:24px}
 label.check{display:flex;gap:8px;align-items:center;margin-top:8px;font-size:16px}
 label.check input{width:22px;height:22px}
+#vehRow{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;font-size:16px}
+#vehRow .veh{display:flex;align-items:center;gap:8px;padding:4px 6px 4px 4px;border:2px solid var(--line);border-radius:10px}
+#vehRow .veh.off{opacity:.7;border-style:dashed}
+#vehRow .veh.far{border-color:var(--warn)}
+#vehRow .dot{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:50%;font-weight:800}
+#vehRow button{padding:4px 10px;font-size:15px}
 
 /* ---------- chat ---------- */
 #chatPanel{grid-column:1 / -1}
@@ -192,6 +198,7 @@ label.check input{width:22px;height:22px}
     </div>
     <div id="toolHelp" aria-live="polite">Pick a mark above, then tap the map to put it there. Tap one of your marks to remove it.</div>
     <label class="check"><input type="checkbox" id="showOthers"> Show other stations' vehicles on the map</label>
+    <div id="vehRow" aria-live="polite"></div>
   </section>
 
   <section class="panel" id="chatPanel">
@@ -383,11 +390,14 @@ function allMarks(){
   return [...marks.others.map(m=>({...m, mine:false})),
           ...marks.mine.map(m=>({...m, from:station, mine:true}))];
 }
+// Stations whose vehicle this laptop leaves off the map (a broken GPS
+// putting it miles away, say). Our own vehicle is never hidden.
+function isHidden(st){ return !MV.vehicleOnMap(st, station, {...cfg, show_other_vehicles:true}); }
 function visibleVehicles(){
   const out = [];
   for (const node in vehicles){
     const v = vehicles[node], st = Number(v.station), mine = st === station;
-    if (!mine && !cfg.show_other_vehicles) continue;
+    if (!MV.vehicleOnMap(st, station, cfg)) continue;
     const spot = spotOf(node);
     if (spot) out.push({node, st, mine, v, spot});
   }
@@ -416,6 +426,7 @@ function currentMode(){ return (mapMode === "follow" && spotOf(myNode())) ? "fol
 function updateView(){
   mapDirty = true;
   drawMapButtons();
+  drawVehRow();
   if (!ensureProj()) return setGoal(null);
   if (frozen() && shown) return;   // hold still under a child's finger
   const aspect = mapAspect();
@@ -552,6 +563,53 @@ function drawMapButtons(){
   $("btnResetView").classList.toggle("hidden", mode !== "whole");
   $("btnZoomIn").disabled = zoomIdx === 0;
   $("btnZoomOut").disabled = zoomIdx === MV.ZOOMS.length - 1;
+}
+// Under the map: every other station's vehicle we have heard, with a
+// Hide / Show button. Each station keeps its own row: only the words in it
+// change, so a button never disappears under a finger while it is pressed.
+const FAR_WARN_M = 300;            // further than this from us: probably a GPS problem
+function drawVehRow(){
+  const row = $("vehRow"), me = spotOf(myNode()), items = [];
+  if (cfg.show_other_vehicles){
+    for (const node in vehicles){
+      const v = vehicles[node], st = Number(v.station);
+      if (!st || st === station) continue;
+      // Where this vehicle says it is: its believed spot, or else the raw reading.
+      const t = tracks[node], at = (t && t.track) || (MV.validLatLon(v.lat, v.lon) ? v : null);
+      items.push({st, hidden: isHidden(st), d: me && at ? MV.distanceM(me, at) : null});
+    }
+  }
+  items.sort((a, b) => a.st - b.st);
+  const wanted = items.map(x => String(x.st)).join(",");
+  if (row.dataset.stations !== wanted){             // a station came or went
+    row.dataset.stations = wanted;
+    row.innerHTML = items.length ? '<b style="align-self:center">Other vehicles:</b>' : "";
+    for (const x of items){
+      const d = document.createElement("div");
+      d.className = "veh"; d.dataset.st = x.st;
+      d.innerHTML = `<span class="dot" style="background:${stColor(x.st)};color:${textOn(x.st)}">${x.st}</span><span class="where"></span><button></button>`;
+      d.querySelector("button").addEventListener("click", ()=>setHidden(x.st, !isHidden(x.st)));
+      row.appendChild(d);
+    }
+  }
+  const words = d => d == null ? "" : d >= 1000 ? `${(d/1000).toFixed(1)} km away` : `${Math.round(d)} m away`;
+  for (const x of items){
+    const d = row.querySelector(`.veh[data-st="${x.st}"]`), b = d.querySelector("button");
+    const far = x.d != null && x.d > FAR_WARN_M && !x.hidden;
+    d.classList.toggle("off", x.hidden); d.classList.toggle("far", far);
+    d.querySelector(".where").textContent = x.hidden ? "hidden" : words(x.d) + (far ? " ⚠️" : "");
+    const label = x.hidden ? `👁 Show vehicle ${x.st}` : `🙈 Hide vehicle ${x.st}`;
+    if (b.textContent !== label){
+      b.textContent = label;
+      b.title = x.hidden ? `Put Station ${x.st}'s vehicle back on this map`
+                         : `Leave Station ${x.st}'s vehicle off this map (for example if its GPS is wrong). Only this laptop changes.`;
+    }
+  }
+}
+async function setHidden(st, hide){
+  const now = new Set(cfg.hidden_vehicles || []);
+  if (hide) now.add(st); else now.delete(st);
+  await saveSettings({hidden_vehicles: [...now]});
 }
 // Our own vehicle moved: smooth its spot for Follow me, and grow the trail.
 function noteMyMove(v){
@@ -805,16 +863,34 @@ $("btnCloseSetup").addEventListener("click", ()=>$("setup").classList.add("hidde
 $("setup").addEventListener("click", ev=>{ if (ev.target.id === "setup") $("setup").classList.add("hidden"); });
 
 /* ==================== setup ==================== */
-function fillSetup(){
-  $("cfgCam").value = cfg.camera_url || "";
+// Put the saved settings into the Setup boxes. With "keys", only the boxes
+// for those settings: saving one thing must not wipe what is being typed in
+// another box. A box with the cursor in it is never overwritten.
+function fillSetup(keys){
+  const want = k => !keys || keys.includes(k);
+  const put = (id, value) => { if (document.activeElement !== $(id)) $(id).value = value; };
+  if (want("camera_url")) put("cfgCam", cfg.camera_url || "");
   const tg = target();
-  $("cfgTLat").value = tg ? tg.lat.toFixed(7) : ""; $("cfgTLon").value = tg ? tg.lon.toFixed(7) : "";
+  if (want("target_lat") || want("target_lon")){
+    put("cfgTLat", tg ? tg.lat.toFixed(7) : ""); put("cfgTLon", tg ? tg.lon.toFixed(7) : "");
+  }
   $("setupTarget").textContent = tg ? `The target is at ${tg.lat.toFixed(6)}, ${tg.lon.toFixed(6)}.` : "No target yet.";
+}
+// New settings, from this laptop's Setup page or from the dashboard program.
+function applySettings(next){
+  const was = cfg;
+  cfg = next;
+  $("showOthers").checked = !!cfg.show_other_vehicles;
+  // A vehicle hidden (or shown again): fit the Whole field view afresh,
+  // because it only ever grows and may be huge from a GPS gone wrong.
+  if (JSON.stringify(was.hidden_vehicles || []) !== JSON.stringify(cfg.hidden_vehicles || []) ||
+      !!was.show_other_vehicles !== !!cfg.show_other_vehicles) fieldBox = null;
+  updateView();
 }
 async function saveSettings(obj){
   const r = await post("/settings", obj);
   if (!r.ok) { alert(r.error); return; }
-  cfg = r.settings; fillSetup(); updateView();
+  applySettings(r.settings); fillSetup(Object.keys(obj));
 }
 $("btnSaveCam").addEventListener("click", ()=>saveSettings({camera_url: $("cfgCam").value.trim()}));
 $("btnFindCam").addEventListener("click", ()=>{ $("cfgCam").value = ""; saveSettings({camera_url: ""}); });
@@ -848,10 +924,23 @@ $("wpFile").addEventListener("change", async ev=>{
 });
 $("btnClearWp").addEventListener("click", ()=>{ waypoints = []; updateView(); });
 
-let lastBoards = [], portProblems = [];
+let lastBoards = [], portProblems = [], boardsKey = "";
+// A camera repeats its hello every few seconds, and every hello used to
+// rebuild this list, wiping a WiFi name or password half typed. Now the list
+// is rebuilt only when a board or a problem really changed, and even then
+// what was typed (and where the cursor was) is put back.
+function boardKey(b){ return `${b.port}|${b.board}|${b.station}|${b.wifi || ""}|${b.ip || ""}`; }
 function drawBoards(boards){
   lastBoards = boards;
-  const list = $("boardList"); list.innerHTML = "";
+  const key = JSON.stringify([boards.map(boardKey), portProblems]);
+  if (key === boardsKey) return;
+  boardsKey = key;
+  const list = $("boardList"), typed = {};
+  list.querySelectorAll("[data-port] input, [data-port] select").forEach(e=>{
+    typed[e.closest("[data-port]").dataset.port + " " + e.className] =
+      {value: e.value, focus: document.activeElement === e, start: e.selectionStart, end: e.selectionEnd};
+  });
+  list.innerHTML = "";
   // USB ports we could not use, explained in plain words.
   for (const p of portProblems){
     const d = document.createElement("div"); d.className = "boardItem"; d.style.borderColor = "var(--warn)";
@@ -865,7 +954,7 @@ function drawBoards(boards){
     return;
   }
   for (const b of boards){
-    const d = document.createElement("div"); d.className = "boardItem";
+    const d = document.createElement("div"); d.className = "boardItem"; d.dataset.port = b.port;
     const name = {"vehicle-sensors":"Vehicle sensor board","camera":"Camera"}[b.board] || b.board;
     d.innerHTML = `<b>${esc(name)}</b> on ${esc(b.port)} · station <b>${b.station || "not set"}</b>
       ${b.board === "camera" ? ` · WiFi: ${esc(b.wifi || "?")}${b.ip ? " ("+esc(b.ip)+")" : ""}` : ""}
@@ -883,6 +972,12 @@ function drawBoards(boards){
       const pass = d.querySelector(".bPass"); if (pass) pass.value = "";
     });
     list.appendChild(d);
+    d.querySelectorAll("input, select").forEach(e=>{
+      const t = typed[b.port + " " + e.className];
+      if (!t) return;
+      e.value = t.value;
+      if (t.focus){ e.focus(); try { e.setSelectionRange(t.start, t.end); } catch(err){} }
+    });
   }
 }
 /* ==================== install a program on a board ==================== */
@@ -895,9 +990,15 @@ async function loadPorts(){
   drawPorts();
   if (install.state && install.state.stage) showFlash(install.state, false);
 }
+let portsKey = "";
 function drawPorts(){
-  const box = $("installPorts"); box.innerHTML = "";
   const busy = !!(install.state && install.state.busy);
+  // Asked for every 5 s: redraw only when something changed, so a button
+  // is never replaced while it is being pressed.
+  const key = JSON.stringify([install.available, install.problem, install.ports, install.programs, busy]);
+  if (key === portsKey) return;
+  portsKey = key;
+  const box = $("installPorts"); box.innerHTML = "";
   $("btnPorts").classList.toggle("hidden", !install.available);
   if (install.problem) box.innerHTML = `<div class="warning">${esc(install.problem)}</div>`;
   if (!install.available) return;
@@ -1006,7 +1107,7 @@ function connectEvents(){
   es.addEventListener("marks", ev=>{ marks = JSON.parse(ev.data); updateView(); });
   es.addEventListener("status", ev=>{ const was = station; showStatus(JSON.parse(ev.data)); if (was !== station) { trail = []; smoothMe = null; followAt = null; updateView(); drawToRow(); } });
   es.addEventListener("camera", ev=>{ if (lastStatus) { lastStatus.camera = JSON.parse(ev.data); showStatus(lastStatus); } });
-  es.addEventListener("settings", ev=>{ cfg = JSON.parse(ev.data); $("showOthers").checked = !!cfg.show_other_vehicles; updateView(); });
+  es.addEventListener("settings", ev=>applySettings(JSON.parse(ev.data)));
   es.addEventListener("note", ev=>note(JSON.parse(ev.data).text));
   es.addEventListener("boards", ev=>{ drawBoards(JSON.parse(ev.data)); if (!$("setup").classList.contains("hidden")) loadPorts(); });
   es.addEventListener("ports", ev=>{ portProblems = JSON.parse(ev.data); drawBoards(lastBoards); });

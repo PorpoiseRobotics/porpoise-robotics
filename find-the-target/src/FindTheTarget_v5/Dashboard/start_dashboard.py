@@ -93,6 +93,7 @@ DEFAULT_SETTINGS = {
     "target_lat": None,        # the target (gold crosshair), as a GPS position
     "target_lon": None,
     "show_other_vehicles": True,
+    "hidden_vehicles": [],     # stations whose vehicle this laptop leaves off the map
 }
 M_PER_DEG = 111320             # metres per degree of latitude
 FT = 0.3048                    # metres per foot
@@ -303,6 +304,8 @@ def load_settings():
     if not isinstance(raw, dict):
         return s
     s.update({k: v for k, v in raw.items() if k in DEFAULT_SETTINGS})
+    hidden, error = settings_update({"hidden_vehicles": s["hidden_vehicles"]})
+    s["hidden_vehicles"] = [] if error else hidden["hidden_vehicles"]   # a file edited by hand
     moved = migrate_settings(raw)
     if moved:
         s["target_lat"], s["target_lon"] = moved
@@ -326,6 +329,12 @@ def settings_update(body):
         elif not valid_lat_lon(lat, lon):
             return {}, ("That is not a GPS position. Latitude is a number between -90 and 90, "
                         "longitude between -180 and 180, for example 32.7157 and -117.1611.")
+    if "hidden_vehicles" in changes:
+        hidden = changes["hidden_vehicles"]
+        if not isinstance(hidden, list) or not all(
+                isinstance(n, int) and not isinstance(n, bool) and 1 <= n <= MAX_STATIONS for n in hidden):
+            return {}, f"Hidden vehicles must be a list of station numbers from 1 to {MAX_STATIONS}."
+        changes["hidden_vehicles"] = sorted(set(hidden))
     return changes, ""
 
 
@@ -1088,6 +1097,10 @@ class SimRadio:
         r = 8 + 3 * s
         return 4 * s - 8 + r * math.cos(a), 3 - 2 * s + r * math.sin(a)
 
+    def broken_gps(self, s, t):
+        """Station 2's GPS goes wrong for one minute in every four."""
+        return s == 2 and self.count >= 3 and 150 <= t % 240 < 210
+
     def telemetry(self, s, t):
         """One telemetry line for pretend vehicle s at time t, as GPS."""
         x, y = self.spot(s, t)
@@ -1101,6 +1114,11 @@ class SimRadio:
             lat, lon = 0.0, 0.0                      # a GPS that has just woken up
         elif s == 3 and second % 50 == 25:
             lat += 2000 / M_PER_DEG                  # a sudden 2 km jump
+        if self.broken_gps(s, t):
+            # A GPS gone wrong for a whole minute: it keeps saying the same
+            # spot 600 m away, so the map ends up believing it. This is what
+            # the "Hide vehicle" button under the map is for.
+            lat, lon = self.to_gps(40, 600)
         return {"type": "telemetry", "station": s, "node": 10 + s, "seq": self.seq,
                 "uptime_ms": int(t * 1000), "sonar_ok": 1, "bmp_ok": 1, "gps_fix": 1,
                 "mag_ok": 1, "distance_in": round(30 + 25 * math.sin(t / 3 + s), 1),

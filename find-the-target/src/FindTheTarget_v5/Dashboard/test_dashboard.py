@@ -604,6 +604,13 @@ class PracticeModeServer(unittest.TestCase):
         self.assertFalse(self.post("/settings", {"target_lat": 0, "target_lon": 0})["ok"])
         self.post("/settings", {"target_lat": None, "target_lon": None})
 
+    def test_a_vehicle_can_be_hidden_and_shown_again(self):
+        r = self.post("/settings", {"hidden_vehicles": [3, 2, 3]})
+        self.assertTrue(r["ok"])
+        self.assertEqual(r["settings"]["hidden_vehicles"], [2, 3])
+        self.assertFalse(self.post("/settings", {"hidden_vehicles": [12]})["ok"])
+        self.assertEqual(self.post("/settings", {"hidden_vehicles": []})["settings"]["hidden_vehicles"], [])
+
 
 class CameraSearch(unittest.TestCase):
     """The camera search must explain a miss, not just say "not found"."""
@@ -709,6 +716,24 @@ class TargetSettings(unittest.TestCase):
             self.assertEqual(changes, {})
             self.assertIn("not a GPS position", error)
 
+    def test_hidden_vehicles_are_station_numbers(self):
+        self.assertEqual(sd.load_settings()["hidden_vehicles"], [])
+        self.assertEqual(sd.settings_update({"hidden_vehicles": [4, 2, 4]}), ({"hidden_vehicles": [2, 4]}, ""))
+        for bad in ([0], [10], ["3"], [True], 3, None, [2.5]):
+            changes, error = sd.settings_update({"hidden_vehicles": bad})
+            self.assertEqual(changes, {})
+            self.assertIn("station numbers", error)
+
+    def test_hidden_vehicles_are_kept_between_runs(self):
+        s = sd.load_settings()
+        s["hidden_vehicles"] = [5]
+        sd.save_settings(s)
+        self.assertEqual(sd.load_settings()["hidden_vehicles"], [5])
+
+    def test_a_broken_hidden_list_in_the_file_is_ignored(self):
+        self.write({"hidden_vehicles": "3"})
+        self.assertEqual(sd.load_settings()["hidden_vehicles"], [])
+
     def test_old_field_keys_cannot_be_set_any_more(self):
         self.assertEqual(sd.settings_update({"field_origin_lat": 1, "show_other_vehicles": False})[0],
                          {"show_other_vehicles": False})
@@ -752,6 +777,15 @@ class PracticeModeWithoutAField(unittest.TestCase):
         sim = sd.SimRadio(hub, st, 4, 1)
         self.assertEqual((sim.telemetry(2, 20)["lat"], sim.telemetry(2, 20)["lon"]), (0.0, 0.0))
         self.assertGreater(abs(sim.telemetry(3, 25)["lat"] - sim.CENTER[0]) * 111320, 1500)
+
+    def test_one_gps_goes_wrong_for_a_minute_so_it_can_be_hidden(self):
+        hub, st = make_station(1)
+        sim = sd.SimRadio(hub, st, 4, 1)
+        a, b = sim.telemetry(2, 160), sim.telemetry(2, 200)
+        self.assertGreater((a["lat"] - sim.CENTER[0]) * 111320, 500)   # far away...
+        self.assertEqual((a["lat"], a["lon"]), (b["lat"], b["lon"]))   # ...and staying there
+        self.assertLess(abs(sim.telemetry(2, 215)["lat"] - sim.CENTER[0]) * 111320, 100)  # then back
+        self.assertFalse(sd.SimRadio(hub, st, 2, 1).broken_gps(2, 160))  # not with only 2 stations
 
 
 def find_browser():
@@ -864,6 +898,11 @@ MAP_JS_CASES = {
     "step": "return [MV.niceStep(30), MV.niceStep(40), MV.niceStep(160), MV.niceStep(1000)];",
     "tween": "return [MV.tween({cx:0,cy:0,w:30,h:20},{cx:10,cy:0,w:60,h:40},0),"
              " MV.tween({cx:0,cy:0,w:30,h:20},{cx:10,cy:0,w:60,h:40},1)];",
+    # --- hiding a vehicle ---
+    "on_map": "const s = {show_other_vehicles:true, hidden_vehicles:[3]};"
+              "return [MV.vehicleOnMap(2, 1, s), MV.vehicleOnMap(3, 1, s), MV.vehicleOnMap(3, 3, s),"
+              " MV.vehicleOnMap(2, 1, {show_other_vehicles:false}), MV.vehicleOnMap(1, 1, {show_other_vehicles:false}),"
+              " MV.vehicleOnMap(2, 1, {show_other_vehicles:true})];",
     # --- routes ---
     "route_ok": "return MV.parseRoute([['name','lat','lon'],['A','32.7','-117.1'],['B','x','1'],['','','']]);",
     "route_feet": "return MV.parseRoute([['name','x_ft','y_ft'],['A','10','20']]);",
@@ -982,6 +1021,11 @@ class MapView(unittest.TestCase):
         self.assertEqual(r["points"], [{"name": "A", "lat": 32.7, "lon": -117.1}])
         self.assertEqual(r["skipped"], 1)
 
+    def test_a_hidden_vehicle_is_left_off_the_map(self):
+        # shown; hidden; our own vehicle can never be hidden; others switched off;
+        # our own still shows; no hidden list at all (an old settings file)
+        self.assertEqual(self.r["on_map"], [True, False, True, False, True, True])
+
     def test_route_in_feet_is_refused_in_plain_words(self):
         self.assertIn("name, lat, lon", self.r["route_feet"]["error"])
         self.assertIn("feet", self.r["route_feet"]["error"])
@@ -1007,6 +1051,22 @@ class MapOnThePage(unittest.TestCase):
     def test_target_can_be_set_three_ways(self):
         for id_ in ("btnTargetHere", "btnTargetTap", "cfgTLat", "cfgTLon"):
             self.assertIn(f'id="{id_}"', self.page)
+
+    def test_other_vehicles_can_be_hidden(self):
+        self.assertIn('id="vehRow"', self.page)
+        self.assertIn("Hide vehicle", self.page)
+        self.assertIn("Show vehicle", self.page)
+        self.assertIn("MV.vehicleOnMap(st, station, cfg)", self.page)
+        self.assertIn("fieldBox = null", self.page.split("function applySettings")[1].split("\n}")[0])
+
+    def test_typing_in_setup_is_not_wiped(self):
+        # The board list is rebuilt only when a board changed, and puts back what was typed.
+        boards = self.page.split("function drawBoards")[1].split("\n}\n")[0]
+        self.assertIn("if (key === boardsKey) return;", boards)
+        self.assertIn("e.value = t.value", boards)
+        # Saving one setting refills only its own boxes, never the one with the cursor.
+        self.assertIn("fillSetup(Object.keys(obj))", self.page)
+        self.assertIn("document.activeElement !== $(id)", self.page)
 
     def test_route_example_in_feet_is_gone(self):
         here = Path(__file__).resolve().parent / "route-examples"
