@@ -26,7 +26,9 @@ through setting everything up, step by step, for someone who has not done it bef
 
 The teaching material for the activity lives in [`docs/`](docs/): the slide deck and the setup
 guide students follow. They were written for v3/v4 (one vehicle) and have not been updated
-for v5 yet.
+for v5 yet. In particular they still describe setting up the field map (the (0,0) corner, the
+direction of the long side, the length and width) and routes in feet: v5 no longer has that
+step, because its map works from GPS positions alone.
 
 ## Layout
 
