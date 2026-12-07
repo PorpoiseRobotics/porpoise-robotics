@@ -151,13 +151,9 @@ of them for 30 seconds, it opens `FTT-Camera-3-Setup` again for three minutes so
 - If it is dual-band, put the laptops on its 5 GHz network: the cameras can only use 2.4 GHz,
   and that leaves 2.4 GHz to them.
 
-### 2f. The field map (each laptop)
-
-Open **⚙ Setup → Field**. Park a vehicle at the corner that should be the map's (0,0), facing
-along the long side with the field on its left. Press **Use my vehicle's spot**, then
-**Use my vehicle's facing**, enter the field's length and width in meters, press **Save field**.
-(Every laptop needs this once. A mark dropped on one laptop appears in the right place on the
-others because marks travel as GPS positions.)
+The map needs **no setting up**. It works from the vehicles' GPS positions alone, and every
+laptop works out its own view. (A mark dropped on one laptop lands in the same real place on
+every other laptop, because marks travel as GPS positions.)
 
 ---
 
@@ -172,9 +168,13 @@ Switch on in this order. Each step has a check.
    open. *Check:* the badge at the top shows your station number and color, **Radio ✔**.
 5. **Vehicles** on (sensor board and drive board). *Check:* **Vehicle ✔** within a few seconds.
    LED 0 on the ring glows steadily in your station color.
-6. Take the vehicles **outside**. *Check:* **GPS ✔** after about 30 seconds, and your vehicle
-   appears on the map.
-7. *Check:* **Camera ✔** and video. The dashboard finds the camera on the router by itself
+6. Take the vehicles **outside**. *Check:* **GPS ✔** after about 30 seconds, and the map
+   changes from "Waiting for GPS" to your vehicle in the middle (**🧭 Follow me**). Press
+   **🗺️ Whole field** to see every vehicle at once.
+7. *Optional:* put the **target** somewhere. Drive (or carry) a vehicle to the spot, then
+   ⚙ Setup → Target spot → **📍 Put the target where my vehicle is**. Or press **👆 Tap the map**
+   and tap the spot, or type its latitude and longitude.
+8. *Check:* **Camera ✔** and video. The dashboard finds the camera on the router by itself
    (it can take 15–30 seconds).
 
 Press **🔦 Find my vehicle** to make your vehicle flash its color — handy when six vehicles
@@ -187,11 +187,25 @@ look the same.
 - **Camera** (left): live video from your vehicle.
 - **Numbers** (under the video): *Distance ahead* (green = clear, yellow = close, red = very
   close), *Facing* (N, NE, E…), *Speed*, *GPS satellites*, *Radio signal* bars, and how far it
-  is *to the target* left/right and up/down, once a grown-up has set a target in Setup.
-- **Map** (right): your vehicle is the big arrow in your color. Other stations' vehicles are
-  smaller (untick the box under the map to hide them).
+  is *to the target* left/right and up/down on the map, once a grown-up has set a target in
+  Setup.
+- **Map** (right): north is always at the top. Your vehicle is the big arrow in your color,
+  pointing the way it faces. Other stations' vehicles are smaller (untick the box under the map
+  to hide them). The scale bar (for example "10 m") and the grid lines show distances. There are
+  two views; the blue button is the one you are in:
+  - **🧭 Follow me** (it starts in this one): your vehicle stays in the middle, with rings every
+    few metres around it. **➕** and **➖** zoom in and out. The map only moves once your
+    vehicle has moved a metre or two, so it stays still while the vehicle is parked.
+  - **🗺️ Whole field**: everything at once (the target, every vehicle, the marks, a route and
+    your recent trail). It never shrinks: when something gets close to the edge, the map
+    zooms out a step. **↺ Reset view** fits it to what is there now.
+  - Before your vehicle has GPS the map says **Waiting for GPS**, and shows the whole field if
+    there is anything else to show.
+  - A vehicle whose GPS is not sure yet (no fix, too few satellites, a sudden jump far away, or
+    a position of 0,0) stays where it last was. A vehicle not heard for 10 seconds leaves the map.
   - To **drop a mark**: press 🎯 Target, ⚠️ Danger, 📍 Waypoint or 🤝 Meet here, type a name if
-    you like, then tap the map. Every station sees it, with your station number next to it.
+    you like, then tap the map. The map holds still until you tap ("✋ The map is holding
+    still"). Every station sees the mark, with your station number next to it.
   - To **remove** one of your marks: tap it. You can only remove your own station's marks.
 - **Chat** (bottom): choose **📢 Everyone** or a station number, then press a quick button
   ("🎯 I found it!", "🆘 Need help!"…) or type and press **Send**. A message to one station
@@ -201,8 +215,10 @@ look the same.
   - Messages can be 120 letters long (emoji count as more than one).
   - **Anyone nearby can read these messages.** Use station numbers, never names.
   - Every message is saved on the laptop in `Dashboard/data/chat-log/<date>.txt`.
-- **⚙ Setup** (for grown-ups): station number, camera address, field map, target spot, a route
-  from a spreadsheet (`Dashboard/route-examples/` has two templates), and boards plugged in.
+- **⚙ Setup** (for grown-ups): station number, camera address, target spot, a route from a
+  spreadsheet, and boards plugged in. A route is an `.xlsx` or `.csv` file with the columns
+  **name, lat, lon** (`Dashboard/route-examples/waypoints_example.xlsx` is a template). Routes
+  in feet (`x_ft, y_ft`) no longer work, because the map has no field corner to measure from.
 
 ---
 
@@ -217,7 +233,8 @@ each one means.
 | "Which station is this?" keeps coming back | The radio is not saving its number. Install Station Radio on it again (step 2b). |
 | **Vehicle ✖** | Vehicle switched on? Its LED ring should light up. Blinking orange = no station number (step 2c). LED 0 blinking = it cannot hear the station radio: move closer. Wrong color = it has another station's number. |
 | **GPS …** for more than 2 minutes | GPS only works outside with open sky. The FK-A1's blue light starts flashing when it has a fix. |
-| Vehicle not on the map, but GPS ✔ | The field map is not set up on this laptop (step 2f). |
+| Vehicle not on the map, but GPS ✔ | Wait a few seconds: after a sudden jump the map waits for three readings that agree. Is it more than 1 km from everything else? Then it does not stretch the Whole field view; use 🧭 Follow me. |
+| The map does not move | A mark tool is picked, so the map is holding still: tap the map, or press the mark button again to put it down. |
 | **Camera ✖** | Is the camera powered and set up with this station's number (step 2d)? Is the laptop on the **same WiFi** as the camera? The dashboard names both networks when it knows them; join the camera's one from the WiFi symbol at the bottom right of the screen. Open ⚙ Setup → Camera → **Search again**. If the router blocks it, type the camera's address (shown in its Serial Monitor) into Setup. |
 | Chat says **✖ not delivered** | The other station's radio did not answer. Is that station's dashboard running and its radio plugged in? |
 | Marks from another station never appear | Both stations' dashboards must be running. Marks are re-sent every 30 seconds. |
@@ -295,6 +312,14 @@ sync    identify    roster    info    station 3    help
 
 ### Who keeps what
 
+- **The map** has no fixed field. Everything on it is a GPS position, turned into metres east
+  and north (with a metre the same length both ways), and each laptop picks its own view. The
+  Whole field view starts at least 30 × 30 m and only grows, by at least a quarter, when
+  something comes within 10% of its edge. Bad GPS readings, vehicles not heard for 10 seconds,
+  your own marks from another day, and anything over 1 km away never make it grow.
+- **The target** is saved as a latitude and longitude in `data/settings.json`. An older
+  settings file that kept it as feet from a calibrated field corner is converted once, the
+  first time the dashboard starts. The old field settings may stay in the file; nothing uses them.
 - **The dashboard program** (`start_dashboard.py`) keeps your station's marks in
   `data/marks.json`, re-sends them every 30 seconds, and saves the chat log. If the laptop
   restarts, your marks come back. A station that joins late gets everyone's marks within
@@ -325,6 +350,7 @@ sync    identify    roster    info    station 3    help
 | `*/PorpoiseNet.h` | Copies of `shared/PorpoiseNet/src/PorpoiseNet.h`. After changing that file, copy it here too; `shared/PorpoiseNet/test/run_tests.sh` checks that they match. |
 | `Dashboard/start_dashboard.py` | The dashboard program. `--simulate N` = practice mode. |
 | `Dashboard/dashboard.html` | The page. Nothing in it comes from the internet. |
+| `Dashboard/mapview.js` | The map arithmetic: turning GPS positions into metres, which readings to believe, and how the Whole field view fits and grows. |
 | `Dashboard/test_dashboard.py` | `python -m unittest test_dashboard -v` |
 | `Dashboard/data/` | This laptop's settings, marks and chat logs. Not on GitHub. |
 | `Dashboard/firmware/` | The three programs, ready-built, for **Install a program on a board**. `manifest.json` lists each piece, its address on the board and its checksum. |
@@ -340,7 +366,9 @@ not been run on real boards yet**. Before the first class, go through this with 
 - [ ] Each sensor board shows its station number and color at power-up; the self-test passes.
 - [ ] Dashboard asks for the station number once, and not again after a restart.
 - [ ] Vehicle ✔ on both laptops; each laptop's numbers match its own vehicle.
-- [ ] Outside: GPS ✔, both vehicles on both maps, in the right place after field setup.
+- [ ] Outside: GPS ✔, both vehicles on both maps, in the right place (Follow me and Whole field).
+- [ ] Parked vehicle: the Follow me map stays still. Driving away: Whole field zooms out a step.
+- [ ] ⚙ Setup → Put the target where my vehicle is: the gold crosshair appears under the vehicle.
 - [ ] Both cameras found by themselves (Camera ✔) and video plays on the right laptop.
 - [ ] Camera setup page works from a phone; a camera with the router off opens it again.
 - [ ] Chat to everyone arrives on the other laptop; chat to one station shows ✔ delivered.
