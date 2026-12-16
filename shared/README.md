@@ -1,6 +1,6 @@
 # Shared code
 
-Code used by more than one of the three projects lives here, so that a fix
+Code used by more than one of the four projects lives here, so that a fix
 made once is a fix everywhere.
 
 Until now the repository had no answer to "where does shared code go?" — it was

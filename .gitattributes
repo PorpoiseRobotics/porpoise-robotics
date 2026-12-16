@@ -1,0 +1,3 @@
+# Mac launchers must keep Unix line endings, even in a Windows checkout,
+# or the Mac refuses to run them.
+*.command text eol=lf
