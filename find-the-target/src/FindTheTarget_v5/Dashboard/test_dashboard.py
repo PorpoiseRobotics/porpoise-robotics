@@ -1075,6 +1075,23 @@ class MapOnThePage(unittest.TestCase):
         self.assertEqual([c.lower() for c in rows[0][:3]], ["name", "lat", "lon"])
 
 
+class MacLaunchers(unittest.TestCase):
+    """The .command files, which a Mac runs with bash."""
+
+    def test_unix_line_endings(self):
+        # With Windows line endings a Mac says "bad interpreter" and stops.
+        names = sorted(p.name for p in sd.HERE.glob("*.command"))
+        self.assertEqual(names, ["Practice Mode (no hardware).command", "Start Dashboard.command"])
+        for name in names:
+            data = (sd.HERE / name).read_bytes()
+            self.assertTrue(data.startswith(b"#!/bin/bash\n"), name)
+            self.assertNotIn(b"\r", data, name)
+
+    def test_every_windows_launcher_has_a_mac_one(self):
+        self.assertEqual({p.stem for p in sd.HERE.glob("*.bat")},
+                         {p.stem for p in sd.HERE.glob("*.command")})
+
+
 class PositionOnThePage(unittest.TestCase):
     def test_dashboard_shows_latitude_and_longitude(self):
         page = (Path(__file__).resolve().parent / "dashboard.html").read_text(encoding="utf-8")

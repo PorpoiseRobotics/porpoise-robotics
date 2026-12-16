@@ -8,7 +8,8 @@ Stations can **chat** with each other and **drop marks on the map** (target, dan
 meet here) that every other station sees.
 
 > **Try it first with no hardware at all:** open the `Dashboard` folder and double-click
-> **`Practice Mode (no hardware).bat`**. Four pretend stations drive around a pretend field.
+> **`Practice Mode (no hardware)`** (the `.bat` file on Windows, the `.command` file on a Mac;
+> it needs [Python](#2a-each-stations-laptop)). Four pretend stations drive around a pretend field.
 > One drives far out and back, so the Whole field view grows; for one minute in every four,
 > station 2's GPS goes wrong and puts it 600 m away, so you can try 🙈 Hide vehicle.
 
@@ -32,10 +33,10 @@ meet here) that every other station sees.
 
 | Thing | Notes |
 |---|---|
-| A laptop (Windows) | Runs the dashboard. Needs Python 3 (free). |
+| A laptop (Windows or Mac) | Runs the dashboard. Needs Python 3 (free). The Mac launchers are new and have not been tried on a real Mac yet: see the [checklist](#7-field-test-checklist). |
 | 1 ESP32 board with a USB cable | The **station radio**. Stays plugged into the laptop. Write the station number on it. |
 | The vehicle, with: | |
-| &nbsp;&nbsp;Drive board (ESP32) | Runs Op Program 13 from [`ground-vehicle/`](../../../ground-vehicle/README.md). Nothing changes there. |
+| &nbsp;&nbsp;Drive board (ESP32) | Runs Op Program 13 (or 14, if it has a gripper) from [`ground-vehicle/`](../../../ground-vehicle/README.md). Nothing changes there. |
 | &nbsp;&nbsp;Sensor board (ESP32 on the [Find the Target sensor PCB](../../hardware/README.md)) | FK-A1 GPS + compass, HC-SR04 range finder, BMP280, 16-LED NeoPixel ring |
 | &nbsp;&nbsp;Freenove ESP32-WROVER camera | Video over WiFi |
 
@@ -54,19 +55,57 @@ Do this once. After that, game day is just switching things on.
 
 ### 2a. Each station's laptop
 
-1. Install **Python 3** from python.org. On the first installer screen tick
-   **"Add python.exe to PATH"**.
+There are two launchers in the `Dashboard` folder that do the same thing. Wherever this guide
+says **Start Dashboard**, double-click the one for your laptop:
+
+| Laptop | Start the dashboard | Practice with no hardware |
+|---|---|---|
+| Windows | `Start Dashboard.bat` | `Practice Mode (no hardware).bat` |
+| Mac | `Start Dashboard.command` | `Practice Mode (no hardware).command` |
+
+1. Install **Python 3** from python.org. On Windows, tick **"Add python.exe to PATH"** on the
+   first installer screen.
 2. Copy this whole `FindTheTarget_v5` folder onto the laptop (or clone the repository).
-3. With **internet** available, double-click **`Dashboard/Start Dashboard.bat`** once. It
+3. With **internet** available, double-click **Start Dashboard** once. It
    installs `pyserial` (so Python can talk to the boards) and `esptool` (so it can put
    programs on them), then opens the dashboard. After that, it works with no internet at all.
+
+**The first time on a Mac**, two things may get in the way:
+
+- *"Apple could not verify…"* (or *"unidentified developer"*): macOS is careful with files
+  that were downloaded. Close the message, open **System Settings → Privacy & Security**,
+  scroll down, and press **Open Anyway**. Do this once for each launcher.
+- *"…you do not have appropriate access privileges"*: the file lost its "may be run" mark,
+  which happens when the folder was copied from a Windows laptop or a USB stick. Open the
+  **Terminal** app, type `chmod +x` and a space, drag the two `.command` files into the
+  window, and press Return.
+
+On a Mac the two add-ons go in a folder of their own, `.find-the-target-python` in your home
+folder. It is safe to delete; the next start makes it again (which needs the internet).
+
+<details>
+<summary>Linux</summary>
+
+There is no launcher and nobody has tried it, but the dashboard is ordinary Python. In the
+`Dashboard` folder:
+
+```bash
+python3 -m venv ~/.find-the-target-python
+~/.find-the-target-python/bin/python -m pip install pyserial esptool
+~/.find-the-target-python/bin/python start_dashboard.py --open
+```
+
+Add `--simulate 4` to the last line for practice mode. Your user may need permission to use
+USB ports, usually by joining the `dialout` group.
+
+</details>
 
 ### 2b. Put the programs on the boards
 
 Every board needs one of three programs. The dashboard has all three ready to go, so you do
 **not** need the Arduino IDE.
 
-1. Start the dashboard (double-click **`Dashboard/Start Dashboard.bat`**).
+1. Start the dashboard (double-click **Start Dashboard**).
 2. Plug the board into the laptop's USB.
 3. Press **🔧 Set up a board** at the top, then **Install a program on a board**.
    Each USB port is listed with what it is running now (a brand-new board shows
@@ -108,7 +147,8 @@ sentence, usually one of these:
 | Vehicle camera | `VehicleCamera_v5/VehicleCamera_v5.ino` | ESP32 Wrover Module | Partition Scheme: **Huge APP (3MB No OTA/1MB SPIFFS)** |
 
 **After changing a program, rebuild the dashboard's copies** so the Install buttons put the
-new version on boards: in the `Dashboard` folder run `python tools/build_firmware.py` (about
+new version on boards: in the `Dashboard` folder run `python tools/build_firmware.py`
+(`python3` on a Mac; about
 3 minutes per program; it uses the Arduino IDE's own arduino-cli and libraries), then commit
 the `Dashboard/firmware/` folder. `test_dashboard.py` fails if a sketch changed and the
 firmware was not rebuilt.
@@ -166,8 +206,8 @@ Switch on in this order. Each step has a check.
 1. **Router** on. Wait a minute.
 2. **Cameras** on. *Check:* nothing to see yet; that is fine.
 3. **Station radio** plugged into each laptop.
-4. Double-click **`Dashboard/Start Dashboard.bat`** on each laptop. Leave the black window
-   open. *Check:* the badge at the top shows your station number and color, **Radio ✔**.
+4. Double-click **Start Dashboard** (in the `Dashboard` folder) on each laptop. Leave the text
+   window it opens (the black window, or Terminal on a Mac) open. *Check:* the badge at the top shows your station number and color, **Radio ✔**.
 5. **Vehicles** on (sensor board and drive board). *Check:* **Vehicle ✔** within a few seconds.
    LED 0 on the ring glows steadily in your station color.
 6. Take the vehicles **outside**. *Check:* **GPS ✔** after about 30 seconds, and the map
@@ -199,7 +239,7 @@ look the same.
     few metres around it. **➕** and **➖** zoom in and out. The map only moves once your
     vehicle has moved a metre or two, so it stays still while the vehicle is parked.
   - **🗺️ Whole field**: everything at once (the target, every vehicle, the marks, a route and
-    your recent trail). It never shrinks: when something gets close to the edge, the map
+    your recent trail). It does not shrink by itself: when something gets close to the edge, the map
     zooms out a step. **↺ Reset view** fits it to what is there now.
   - Before your vehicle has GPS the map says **Waiting for GPS**, and shows the whole field if
     there is anything else to show.
@@ -243,16 +283,18 @@ each one means.
 | Vehicle not on the map, but GPS ✔ | Wait a few seconds: after a sudden jump the map waits for three readings that agree. Is it more than 1 km from everything else? Then it does not stretch the Whole field view; use 🧭 Follow me. Does the list under the map say "hidden"? Press 👁 Show vehicle. |
 | The Whole field view is huge, with everything squashed in one corner | One vehicle's GPS has probably gone wrong (the list under the map shows it far away, with ⚠️). Press 🙈 Hide vehicle for that station. |
 | The map does not move | A mark tool is picked, so the map is holding still: tap the map, or press the mark button again to put it down. |
-| **Camera ✖** | Is the camera powered and set up with this station's number (step 2d)? Is the laptop on the **same WiFi** as the camera? The dashboard names both networks when it knows them; join the camera's one from the WiFi symbol at the bottom right of the screen. Open ⚙ Setup → Camera → **Search again**. If the router blocks it, type the camera's address (shown in its Serial Monitor) into Setup. |
+| **Camera ✖** | Is the camera powered and set up with this station's number (step 2d)? Is the laptop on the **same WiFi** as the camera? The dashboard names both networks when it knows them; join the camera's one from the WiFi symbol (bottom right of the screen on Windows, top right on a Mac). On a Mac the dashboard cannot read the laptop's own network name, so check it there yourself. Open ⚙ Setup → Camera → **Search again**. If the router blocks it, type the camera's address (shown in its Serial Monitor) into Setup. |
 | Chat says **✖ not delivered** | The other station's radio did not answer. Is that station's dashboard running and its radio plugged in? |
 | Marks from another station never appear | Both stations' dashboards must be running. Marks are re-sent every 30 seconds. |
-| `Start Dashboard.bat` says Python is not installed | Step 2a. Tick "Add python.exe to PATH" in the installer. |
+| **Start Dashboard** says Python is not installed | Step 2a. On Windows, tick "Add python.exe to PATH" in the installer. |
+| A Mac will not open `Start Dashboard.command` | Step 2a, "The first time on a Mac". |
+| On a Mac, Camera ✔ but no video | If macOS asked whether the browser may find devices on your local network, the answer must be **Allow**. Change it in System Settings → Privacy & Security → Local Network, then reload the page. |
 | Camera not found, though the laptop and camera are on the same WiFi | Open ⚙ Setup → Camera. It says which network the dashboard searched and which cameras answered. A camera with another station number shows up there; change its number with 🔧 Set up a board. If no camera answers at all, the router may keep WiFi devices apart ("AP isolation" or "client isolation"; turn it off in the router's settings), or a VPN on the laptop may be blocking it. You can also type the camera's address (shown in its Serial Monitor, e.g. `192.168.8.20`) into ⚙ Setup → Camera. |
 | The camera's setup network (`FTT-Camera-…-Setup`) never appears | That is normal once the camera has WiFi it can join: it only makes the setup network when it has no WiFi saved, or cannot join any for 30 seconds. To change its WiFi, use 🔧 Set up a board (top of the dashboard), or type `setup` in the Serial Monitor. |
 | A board is in a strange state | Unplug it and plug it back in. Every board is safe to restart at any time. |
-| Install says **"The installer tool (esptool) is missing"** | Connect the laptop to the internet and start the dashboard with `Start Dashboard.bat`, which installs it. |
+| Install says **"The installer tool (esptool) is missing"** | Connect the laptop to the internet and start the dashboard with **Start Dashboard**, which installs it. |
 | Install says **"The board did not answer"** | Hold the board's **BOOT** button, press Install again, let go when the bar moves. Still no? Another USB cable. |
-| A board is not in the Install list | Some USB cables only charge: try another. A CH340 camera board on an old Windows laptop may need its driver (search "CH340 driver"). |
+| A board is not in the Install list | Some USB cables only charge: try another. A CH340 camera board on an old laptop may need its driver (search "CH340 driver"). |
 
 The sensor board also prints a self-test when it starts (Serial Monitor, 115200 baud): one PASS
 or FAIL line per sensor with a wiring hint, the same as v4.
@@ -358,10 +400,12 @@ sync    identify    roster    info    station 3    help
 | `VehicleSensors_v5/` | The vehicle's sensor board (ported from `ESPNow_Sender_v4`). |
 | `VehicleCamera_v5/` | The camera. `app_httpd.cpp` is Espressif's stock file plus the `/whoami` page. |
 | `*/PorpoiseNet.h` | Copies of `shared/PorpoiseNet/src/PorpoiseNet.h`. After changing that file, copy it here too; `shared/PorpoiseNet/test/run_tests.sh` checks that they match. |
+| `Dashboard/Start Dashboard.bat`, `.command` | Double-click to start, on Windows and on a Mac. They install the add-ons the first time. |
+| `Dashboard/Practice Mode (no hardware).bat`, `.command` | The same with four pretend stations. |
 | `Dashboard/start_dashboard.py` | The dashboard program. `--simulate N` = practice mode. |
 | `Dashboard/dashboard.html` | The page. Nothing in it comes from the internet. |
 | `Dashboard/mapview.js` | The map arithmetic: turning GPS positions into metres, which readings to believe, and how the Whole field view fits and grows. |
-| `Dashboard/test_dashboard.py` | `python -m unittest test_dashboard -v` |
+| `Dashboard/test_dashboard.py` | `python -m unittest test_dashboard -v` (`python3` on a Mac) |
 | `Dashboard/data/` | This laptop's settings, marks and chat logs. Not on GitHub. |
 | `Dashboard/firmware/` | The three programs, ready-built, for **Install a program on a board**. `manifest.json` lists each piece, its address on the board and its checksum. |
 | `Dashboard/tools/build_firmware.py` | Rebuilds `firmware/` from the three sketches (needs the Arduino IDE). Run it after changing a sketch. |
@@ -373,6 +417,8 @@ sync    identify    roster    info    station 3    help
 The programs compile and the network and dashboard logic are tested on a computer, but **v5 has
 not been run on real boards yet**. Before the first class, go through this with two stations:
 
+- [ ] On a Mac: both `.command` launchers open the dashboard; Radio ✔; the camera is found and its
+      video plays; **Install a program on a board** works.
 - [ ] Each sensor board shows its station number and color at power-up; the self-test passes.
 - [ ] Dashboard asks for the station number once, and not again after a restart.
 - [ ] Vehicle ✔ on both laptops; each laptop's numbers match its own vehicle.

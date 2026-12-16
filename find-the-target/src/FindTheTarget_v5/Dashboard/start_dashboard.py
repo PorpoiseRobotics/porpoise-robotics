@@ -24,14 +24,15 @@ WHAT THIS PROGRAM DOES
      nobody needs the Arduino IDE (Setup -> Install a program on a board).
 
 HOW TO RUN
-  Easiest: double-click "Start Dashboard.bat" in this folder.
-  Or from a terminal in this folder:
+  Easiest: double-click "Start Dashboard.bat" (Windows) or
+  "Start Dashboard.command" (Mac) in this folder.
+  Or from a terminal in this folder (on a Mac, python3):
       python start_dashboard.py              (real radio board)
       python start_dashboard.py --simulate 4 (no hardware: 4 fake stations)
-  Then open http://localhost:8000 (the .bat file does that for you).
+  Then open http://localhost:8000 (the launchers do that for you).
 
 REQUIREMENTS
-  Python 3.8 or newer, pyserial and esptool (the .bat file installs both
+  Python 3.8 or newer, pyserial and esptool (the launchers install both
   once, which needs internet that one time). --simulate works without
   either. Without esptool the installer uses the copy that comes with the
   Arduino IDE's esp32 package, if this laptop has one.
@@ -816,7 +817,7 @@ def arduino15_folder():
 
 def find_esptool(arduino15=None, have_module=None):
     """The command that runs esptool, as a list, or None.
-    1st choice: the esptool Python package (Start Dashboard.bat installs it).
+    1st choice: the esptool Python package (the Start Dashboard launchers install it).
     2nd choice: the esptool program inside the Arduino IDE's esp32 package."""
     if have_module is None:
         have_module = importlib.util.find_spec("esptool") is not None
@@ -946,7 +947,7 @@ class Flasher:
         manifest, problem = load_firmware(self.folder)
         if not problem and not self.esptool():
             problem = ("The installer tool (esptool) is missing. Connect this laptop to the "
-                       "internet once and start the dashboard with Start Dashboard.bat.")
+                       "internet once and double-click Start Dashboard again.")
         with self.lock:
             state = dict(self.state)
         return {"problem": problem, "state": state,
@@ -1481,7 +1482,7 @@ def main():
     else:
         if serial is None:
             raise SystemExit("pyserial is not installed. Run:  python -m pip install pyserial\n"
-                             "(or double-click Start Dashboard.bat, which does it for you)")
+                             "(or double-click Start Dashboard, which does it for you)")
         watcher = PortWatcher(hub, station, args.port)
         flasher = Flasher(hub, watcher)
         threading.Thread(target=watcher.run, daemon=True).start()

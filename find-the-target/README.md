@@ -13,7 +13,7 @@ carries three ESP32 boards:
 
 | Board | Program | Job |
 |---|---|---|
-| Drive board | Op Program 13 (in [`ground-vehicle/`](../ground-vehicle/README.md)) | Driving, with a game controller |
+| Drive board | Op Program 13, or 14 with a gripper (in [`ground-vehicle/`](../ground-vehicle/README.md)) | Driving, with a game controller |
 | Sensor board | `VehicleSensors_v5` | GPS, compass, range finder, temperature, LED ring |
 | Camera | `VehicleCamera_v5` | Live video over WiFi |
 
@@ -40,7 +40,7 @@ find-the-target/
 │   │   ├── StationRadio_v5/     board on the laptop's USB port
 │   │   ├── VehicleSensors_v5/   sensor board on the vehicle
 │   │   ├── VehicleCamera_v5/    camera on the vehicle
-│   │   └── Dashboard/           double-click "Start Dashboard.bat"
+│   │   └── Dashboard/           double-click "Start Dashboard" (.bat Windows, .command Mac)
 │   └── legacy/                superseded versions (v3, v4, the first mesh demo)
 ├── docs/                      slides, setup guide
 └── hardware/                  sensor circuit board (KiCad), order files, parts list
