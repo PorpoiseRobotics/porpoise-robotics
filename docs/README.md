@@ -1,8 +1,7 @@
 # Porpoise Robotics git guides
 
 These guides teach git and GitHub from absolute zero. They assume you have never opened a
-terminal, have never made a commit, and are not sure what any of these words mean. That is
-completely fine — everyone starts there.
+terminal, have never made a commit, and are not sure what any of these words mean.
 
 **Read them in this order.**
 
